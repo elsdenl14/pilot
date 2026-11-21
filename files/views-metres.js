@@ -1,4 +1,5 @@
-/* v23 · Métrés et quantitatifs.
+/* v23 · Plans (anciennement « Métrés et quantitatifs »), v25 : création de plans.
+   v25 : on peut aussi DESSINER un plan (page vierge à l'échelle, murs, pièces, portes, fenêtres, cotes, aimant et grille) et en tirer les quantités.
    Import d'un plan (PDF ou image), mise à l'échelle, mesures directement sur le plan (surfaces, longueurs, comptages),
    annotations (texte, note, flèche, crayon) et quantitatif prêt à chiffrer : peinture, carrelage, mètres linéaires, béton,
    placo, fenêtres et portes. Export CSV / PDF annoté, création d'un devis brouillon.
@@ -36,6 +37,18 @@ const MT_ANNO = [
   ["text", "Texte", "T", "M5 5h14 M12 5v14"],
   ["note", "Note", "N", "M5 4h14v12H9l-4 4z"],
 ];
+const MT_DRAW = [
+  ["wall", "Mur", "M", "M3 21V3h18 M3 12h18 M12 3v18"],
+  ["room", "Pièce", "Z", "M4 5h16v14H4z M4 11h10"],
+  ["door", "Porte", "O", "M5 19V5 M5 19h14 M5 5a14 14 0 0114 14"],
+  ["win", "Fenêtre", "F", "M3 9h18 M3 12h18 M3 15h18"],
+  ["dim", "Cote", "K", "M3 12h18 M3 8v8 M21 8v8"],
+];
+const MT_ROOMCOL = ["#2563eb", "#0e9f6e", "#d97706", "#8b5cf6", "#e11d48", "#0891b2"];
+const MT_WALLT = [[0.3, "Mur porteur 30 cm"], [0.2, "Mur extérieur 20 cm"], [0.15, "Mur 15 cm"], [0.1, "Cloison 10 cm"], [0.07, "Cloison 7 cm"]];
+const MT_LBL = { wall: "Mur", room: "Pièce", dim: "Cote" };
+const MT_FORMATS = { a4l: ["A4 paysage", 841.89, 595.28], a3l: ["A3 paysage", 1190.55, 841.89], a2l: ["A2 paysage", 1683.78, 1190.55], a4p: ["A4 portrait", 595.28, 841.89], a3p: ["A3 portrait", 841.89, 1190.55] };
+const MT_GRID = { 20: 0.25, 25: 0.25, 50: 0.5, 75: 0.5, 100: 1, 125: 1, 150: 1, 200: 2, 250: 2, 500: 5 };
 const MT_SCALES = [20, 25, 50, 75, 100, 125, 150, 200, 250, 500];
 const mtPtToM = (den) => (den * 0.0254) / 72; // 1 point PDF = 1/72 pouce sur le papier
 
@@ -123,9 +136,16 @@ function mtQuant(plan) {
 // Synthèse affichée en bas de l'éditeur
 function mtTotals(plan) {
   const R = mtReg(plan), t = { surf: 0, per: 0, len: 0, cnt: 0, sans: 0 };
+  t.mur = 0; t.rooms = 0;
   for (const it of plan.data?.items || []) {
+    if (it.k === "room" || it.k === "wall") {
+      const k0 = mtScaleOf(plan, it.p); if (k0 == null) { t.sans++; continue; }
+      if (it.k === "room") { t.surf += mtArea(it.pts) * k0 * k0; t.per += mtLen(it.pts, true) * k0; t.rooms++; } else t.mur += mtLen(it.pts, it.closed) * k0;
+      continue;
+    }
     const cat = MT_CATS[it.c]; if (!cat) continue;
     if (cat.k === "count") { t.cnt += it.pts.length; continue; }
+    if (it.from) continue; // dérivé d'une pièce ou d'un mur déjà comptés
     const q = mtItemQ(it, R, mtScaleOf(plan, it.p));
     if (q.val == null) { t.sans++; continue; }
     if (cat.k === "area") { t.surf += q.base; t.per += q.per; } else t.len += q.L;
@@ -141,20 +161,20 @@ async function loadV23() {
   rows.forEach((r) => { r.data ||= {}; r.data.items ||= []; r.data.pages ||= {}; r.data.reg ||= {}; });
   db.metPlans = rows; db.v23 = true; db.v23err = "";
 }
-const mtSetup = () => `<div class="empty"><h2>Activer les métrés</h2><p>Lancez une fois <b>migration_v23.sql</b> dans Supabase (SQL Editor), puis rechargez Pilot. Le reste de l'application n'est pas concerné.</p></div>`;
+const mtSetup = () => `<div class="empty"><h2>Activer les plans</h2><p>Lancez une fois <b>migration_v23.sql</b> dans Supabase (SQL Editor), puis rechargez Pilot. Le reste de l'application n'est pas concerné.</p></div>`;
 
 /* ---------- Liste des plans ---------- */
 V.metres = async (r) => {
-  if (!db.v23) return page("Métrés et quantitatifs", "", "", card("", mtSetup()));
+  if (!db.v23) return page("Plans", "", "", card("", mtSetup()));
   if (r.arg) return mtEditor(r.arg);
   const l = db.metPlans;
   const nm = (p) => (p.data.items || []).filter((i) => MT_CATS[i.c]).length;
-  const rows = l.map((p) => ({ go: `metres/${p.id}`, t: p.nom, c: [`<strong>${esc(p.nom)}</strong>`, esc(byId(db.chantiers, p.chantier_id)?.nom || "-"), p.nb_pages, `<span class="num">${nm(p)}</span>`, D(p.updated_at)] }));
-  const intro = l.length ? "" : card("Comment ça marche", `<div class="mt-how"><div><b>1. Importez un plan</b><span>PDF ou image : plan d'architecte, plan de pièce, relevé.</span></div><div><b>2. Mettez à l'échelle</b><span>Choisissez l'échelle imprimée, ou cliquez deux points dont vous connaissez la distance.</span></div><div><b>3. Mesurez</b><span>Surfaces, longueurs, fenêtres, portes : directement sur le plan, avec vos annotations.</span></div><div><b>4. Chiffrez</b><span>Le quantitatif est prêt : export Excel (CSV), PDF annoté ou devis brouillon.</span></div></div>`);
-  return page("Métrés et quantitatifs", "Mesurez sur plan et obtenez vos quantités : peinture, carrelage, béton, placo, linéaires, fenêtres et portes.",
-    btn("Importer un plan", "mtNew", "", "", "w") + btn("Plan d'exemple", "mtDemo", "", "", "o w"),
+  const rows = l.map((p) => ({ go: `metres/${p.id}`, t: p.nom, c: [`<strong>${esc(p.nom)}</strong><small>${p.data.blank ? "Dessiné dans Pilot" : "Importé"}</small>`, esc(byId(db.chantiers, p.chantier_id)?.nom || "-"), p.nb_pages, `<span class="num">${nm(p)}</span>`, D(p.updated_at)] }));
+  const intro = l.length ? "" : card("Comment ça marche", `<div class="mt-how"><div><b>1. Créez ou importez</b><span>Dessinez votre plan sur une page à l'échelle (murs, pièces, portes, fenêtres, cotes), ou importez un PDF ou une image.</span></div><div><b>2. Réglez l'échelle</b><span>Choisie à la création, ou calée sur une cote connue pour un plan importé.</span></div><div><b>3. Dessinez et mesurez</b><span>Aimant, grille et saisie de longueur au clavier ; surfaces, longueurs et comptages en direct.</span></div><div><b>4. Chiffrez</b><span>Quantitatif prêt : export Excel (CSV), PDF du plan ou devis brouillon.</span></div></div>`);
+  return page("Plans", "Dessinez vos plans ou importez-les, mesurez et obtenez vos quantités : peinture, carrelage, béton, placo, linéaires, fenêtres et portes.",
+    btn("Nouveau plan", "mtBlank", "", "", "w") + btn("Importer un plan", "mtNew", "", "", "o w") + btn("Plan d'exemple", "mtDemo", "", "", "o w"),
     strip([["Plans", l.length, ""], ["Mesures", sum(l, nm), "sur l'ensemble des plans"], ["Dernier plan", l[0] ? esc(l[0].nom) : "-", l[0] ? D(l[0].updated_at) : ""]]) + intro
-    + card("", tbl(["Plan", "Chantier", { h: "Pages", r: 1 }, { h: "Mesures", r: 1 }, "Modifié"], rows, "Aucun plan. Importez un PDF pour commencer.")));
+    + card("", tbl(["Plan", "Chantier", { h: "Pages", r: 1 }, { h: "Mesures", r: 1 }, "Modifié"], rows, "Aucun plan. Créez-en un avec « Nouveau plan » ou importez un PDF.")));
 };
 
 function mtImportForm() {
@@ -171,6 +191,47 @@ function mtImportForm() {
       if (f.size > 25 * 1024 * 1024) throw new Error("Fichier trop lourd (25 Mo maximum).");
       api.error("Envoi du plan…");
       const row = await mtCreate(f, v.nom || f.name.replace(/\.[^.]+$/, ""), v.chantier_id || null, {});
+      api.close(); await refresh(); go("metres/" + row.id);
+    },
+  });
+}
+/* ---------- Nouveau plan (page vierge à l'échelle, avec grille et cartouche) ---------- */
+async function mtBlankPdf(fmt, den, nom) {
+  await loadScript(LIBS.pdflib);
+  const { PDFDocument, StandardFonts, rgb } = PDFLib, [lab, W, H] = MT_FORMATS[fmt] || MT_FORMATS.a3l;
+  const doc = await PDFDocument.create(), pg = doc.addPage([W, H]), f = await doc.embedFont(StandardFonts.Helvetica), fb = await doc.embedFont(StandardFonts.HelveticaBold);
+  const step = (MT_GRID[den] || 1) / mtPtToM(den);
+  for (let i = 0, x = 0; x <= W + 0.1; i++, x = i * step) pg.drawLine({ start: { x, y: 0 }, end: { x, y: H }, thickness: i % 4 === 0 ? 0.6 : 0.3, color: i % 4 === 0 ? rgb(0.78, 0.82, 0.88) : rgb(0.9, 0.92, 0.95) });
+  for (let j = 0, y = 0; y <= H + 0.1; j++, y = j * step) pg.drawLine({ start: { x: 0, y: H - y }, end: { x: W, y: H - y }, thickness: j % 4 === 0 ? 0.6 : 0.3, color: j % 4 === 0 ? rgb(0.78, 0.82, 0.88) : rgb(0.9, 0.92, 0.95) });
+  const bw = 250, bh = 54, bx = W - bw - 16, by = 16;
+  pg.drawRectangle({ x: bx, y: by, width: bw, height: bh, color: rgb(1, 1, 1), borderColor: rgb(0.2, 0.25, 0.33), borderWidth: 0.8 });
+  const t = (s, x, y, size, font) => pg.drawText(String(s).replace(/[^\x20-\x7EÀ-ÿ]/g, " "), { x, y, size, font, color: rgb(0.12, 0.15, 0.22) });
+  t(nom.length > 40 ? nom.slice(0, 39) + "…" : nom, bx + 10, by + 34, 12, fb); t(`Echelle 1/${den}  ·  ${lab}  ·  1 carreau = ${fmtNum(MT_GRID[den] || 1, 2)} m`, bx + 10, by + 18, 8, f); t("Plan dessiné dans Pilot · " + new Date().toLocaleDateString("fr-FR"), bx + 10, by + 6, 7, f);
+  return await doc.save();
+}
+function mtNewForm() {
+  if (!guard()) return;
+  modal("Nouveau plan", `<div class="frm">
+    ${fld({ k: "nom", l: "Nom du plan", r: 1, ph: "Ex. Rez-de-chaussée, Salle de bain…", cls: "full" })}
+    ${fld({ k: "chantier_id", l: "Chantier", t: "select", r: 0, cls: "full", o: [{ v: "", l: "Aucun" }, ...db.chantiers.map((c) => ({ v: c.id, l: c.nom }))] })}
+    ${fld({ k: "fmt", l: "Format de la page", t: "select", r: 0, v: "a3l", o: Object.entries(MT_FORMATS).map(([v, a]) => ({ v, l: a[0] })) })}
+    ${fld({ k: "den", l: "Échelle", t: "select", r: 0, v: "50", o: [20, 25, 50, 100, 200].map((d) => ({ v: String(d), l: "1/" + d })) })}
+    ${fld({ k: "debut", l: "Commencer avec", t: "select", r: 0, cls: "full", v: "vide", o: [{ v: "vide", l: "Une page vierge" }, { v: "piece", l: "Une pièce rectangulaire (dimensions ci-dessous)" }] })}
+    ${fld({ k: "lg", l: "Longueur de la pièce (m)", t: "number", r: 0, v: "5" })}${fld({ k: "la", l: "Largeur de la pièce (m)", t: "number", r: 0, v: "4" })}</div>
+    <p class="note" style="margin:10px 0 0">La page est à l'échelle choisie : tout ce que vous dessinez est mesuré en mètres. Un carreau de la grille correspond à une distance réelle. Vous pourrez ensuite ajouter des murs, des pièces, des portes, des fenêtres et des cotes.</p>`, {
+    submit: "Créer et dessiner",
+    onSubmit: async (v, api) => {
+      if (!(v.nom || "").trim()) throw new Error("Donnez un nom au plan.");
+      api.error("Création du plan…");
+      const den = +v.den, k = mtPtToM(den), bytes = await mtBlankPdf(v.fmt, den, v.nom.trim()), items = [];
+      const data = { blank: true, snap: 0.1, magnet: true, cotes: true, items, pages: { 1: { k, src: "1/" + den } } };
+      if (v.debut === "piece") {
+        const L = parseNum(v.lg), l = parseNum(v.la); if (!(L > 0 && l > 0)) throw new Error("Saisissez la longueur et la largeur de la pièce.");
+        const x0 = 3 / k, y0 = 3 / k, a = [x0, y0], b = [x0 + L / k, y0], c = [x0 + L / k, y0 + l / k], d = [x0, y0 + l / k];
+        items.push({ id: mtId(), p: 1, k: "room", c: null, label: "Pièce 1", col: MT_ROOMCOL[0], pts: [a, b, c, d], r: 1 });
+        items.push({ id: mtId(), p: 1, k: "wall", c: null, label: "Murs 1", t: 0.2, closed: true, pts: [a, b, c, d].map((q) => [...q]) });
+      }
+      const row = await mtCreate(new File([bytes], slug(v.nom) + ".pdf", { type: "application/pdf" }), v.nom.trim(), v.chantier_id || null, data);
       api.close(); await refresh(); go("metres/" + row.id);
     },
   });
@@ -229,7 +290,7 @@ async function mtDemo() {
 }
 
 /* ---------- Éditeur ---------- */
-const MT = { plan: null, doc: null, img: null, page: 1, np: 1, pw: 0, ph: 0, zoom: 1, tool: "sel", cat: "peint_murs", sel: null, draft: null, hist: [], redo: [], saveT: null, state: "ok", pdfPage: null, rt: null, pan: null, drag: null, space: false, rtimer: null, calib: null, key: null, cursor: null };
+const MT = { plan: null, doc: null, img: null, page: 1, np: 1, pw: 0, ph: 0, zoom: 1, tool: "sel", cat: "peint_murs", sel: null, draft: null, hist: [], redo: [], saveT: null, state: "ok", pdfPage: null, rt: null, pan: null, drag: null, space: false, rtimer: null, calib: null, key: null, cursor: null, wallT: 0.2, typed: "" };
 
 function mtUnmount() {
   if (MT.key) { document.removeEventListener("keydown", MT.key); document.removeEventListener("keyup", MT.keyup); MT.key = null; }
@@ -242,7 +303,7 @@ async function mtEditor(id) {
   const p = byId(db.metPlans, id);
   if (!p) return `<div class="empty"><h2>Plan introuvable</h2><button class="btn" data-go="metres">Retour aux plans</button></div>`;
   mtUnmount();
-  Object.assign(MT, { plan: p, page: 1, tool: "sel", cat: "peint_murs", sel: null, draft: null, hist: [], redo: [], state: "ok", calib: null, np: p.nb_pages || 1 });
+  Object.assign(MT, { plan: p, page: 1, tool: p.data?.blank ? "wall" : "sel", cat: "peint_murs", sel: null, draft: null, hist: [], redo: [], state: "ok", calib: null, typed: "", wallT: 0.2, np: p.nb_pages || 1 });
   const tbtn = (t) => `<button type="button" class="mt-tb" data-mt-tool="${t[0]}" title="${t[1]} (${t[2]})" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="${t[3]}"/></svg><span>${t[1]}</span></button>`;
   const html = `<div class="mt" id="mt">
     <div class="mt-top"><a class="btn o sm" href="#/metres"><span>← Plans</span></a><h1>${esc(p.nom)}</h1>
@@ -253,6 +314,9 @@ async function mtEditor(id) {
       <button class="btn sm" data-mt="quant">Quantitatif</button></div>
     <div class="mt-body">
       <div class="mt-tools" role="toolbar" aria-label="Outils">
+        <h3>Dessiner</h3>${MT_DRAW.map(tbtn).join("")}
+        <button type="button" class="mt-tb" data-mt="roomdim" title="Ajouter une pièce en saisissant ses dimensions"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16v12H4z M8 3v3 M4 9h3"/></svg><span>Pièce L × l…</span></button>
+        <div id="mtopts"></div>
         <h3>Mesurer</h3>${MT_TOOLS.map(tbtn).join("")}
         <h3>Quantité mesurée</h3><div id="mtcats"></div>
         <h3>Annoter</h3>${MT_ANNO.map(tbtn).join("")}
@@ -377,12 +441,22 @@ async function mtSaveNow() {
 /* ----- barre d'outils gauche ----- */
 const mtKindOf = (tool) => ({ rect: "area", poly: "area", line: "line", count: "count" })[tool] || null;
 function mtSetTool(t) {
-  MT.tool = t; MT.draft = null; MT.calib = null;
+  MT.tool = t; MT.draft = null; MT.calib = null; MT.typed = "";
+  if (t === "door") MT.cat = "porte"; else if (t === "win") MT.cat = "fenetre";
   const kind = mtKindOf(t);
   if (kind && MT_CATS[MT.cat]?.k !== kind) MT.cat = MT_KEYS.find((c) => MT_CATS[c].k === kind);
   mtTools(); mtDraw(); mtHint();
 }
+function mtOpts() {
+  const o = $("#mtopts"); if (!o) return;
+  const d = mtData(), sn = Number(d.snap) || 0;
+  o.innerHTML = `<label class="mt-opt"><span>Mur</span><select data-mtopt="wallT">${MT_WALLT.map(([v, l]) => `<option value="${v}"${v === MT.wallT ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+    <label class="mt-opt"><span>Grille</span><select data-mtopt="snap">${[[0, "Libre"], [0.05, "5 cm"], [0.1, "10 cm"], [0.25, "25 cm"], [0.5, "50 cm"]].map(([v, l]) => `<option value="${v}"${v === sn ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+    <label class="mt-chk"><input type="checkbox" data-mtopt="magnet"${d.magnet !== false ? " checked" : ""}> Aimant sur les points</label>
+    <label class="mt-chk"><input type="checkbox" data-mtopt="cotes"${d.cotes !== false ? " checked" : ""}> Afficher les cotes</label>`;
+}
 function mtTools() {
+  mtOpts();
   $$("[data-mt-tool]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.mtTool === MT.tool));
   const kind = mtKindOf(MT.tool), box = $("#mtcats"); if (!box) return;
   const keys = kind ? MT_KEYS.filter((c) => MT_CATS[c].k === kind) : MT_KEYS;
@@ -395,6 +469,12 @@ function mtHint() {
   let t = "";
   if (!k && MT.tool !== "calib" && MT.tool !== "sel" && MT.tool !== "pan" && mtKindOf(MT.tool) !== "count") t = "Définissez d'abord l'échelle de cette page (outil Échelle).";
   else if (MT.tool === "calib") t = MT.calib?.length ? "Cliquez sur le deuxième point." : "Cliquez deux points dont vous connaissez la distance réelle, ou choisissez une échelle imprimée.";
+  else if (!k && ["wall", "room", "door", "win", "dim"].includes(MT.tool)) t = "Définissez d'abord l'échelle de cette page (outil Échelle).";
+  else if (MT.typed) t = `Longueur saisie : ${MT.typed} m · Entrée pour la valider · Retour arrière pour corriger`;
+  else if (MT.tool === "wall") t = "Cliquez les points du mur · tapez une longueur puis Entrée · double-clic ou Entrée pour terminer · Maj = angle droit";
+  else if (MT.tool === "room") t = "Glissez pour tracer une pièce rectangulaire, ou cliquez ses angles (double-clic pour terminer) · tapez une longueur puis Entrée";
+  else if (MT.tool === "door" || MT.tool === "win") t = "Cliquez sur un mur pour poser " + (MT.tool === "door" ? "une porte" : "une fenêtre") + " (réglez la largeur à droite)";
+  else if (MT.tool === "dim") t = "Cliquez deux points pour coter une distance · tapez une longueur puis Entrée";
   else if (MT.tool === "rect") t = "Glissez pour tracer un rectangle · " + (cat?.l || "");
   else if (MT.tool === "poly") t = "Cliquez les angles · double-clic ou Entrée pour terminer · Échap annule";
   else if (MT.tool === "line") t = "Cliquez les points · double-clic ou Entrée pour terminer · cliquez le premier point pour fermer · Maj = angle droit";
@@ -413,12 +493,51 @@ function mtBadge(x, y, text, color, s, anchor = "middle") {
   const fs = 12 * s, w = (text.length * 0.58 + 1.2) * fs, h = 1.7 * fs, rx = anchor === "middle" ? x - w / 2 : x;
   return `<g class="mb" pointer-events="none"><rect x="${rx}" y="${y - h / 2}" width="${w}" height="${h}" rx="${3 * s}" fill="${color}"/><text x="${rx + w / 2}" y="${y + fs * 0.36}" font-size="${fs}" fill="#fff" text-anchor="middle" font-weight="600">${esc(text)}</text></g>`;
 }
+// Étiquette de cote (m) placée à l'extérieur d'un segment ; sa position suit l'orientation du contour
+function mtCote(a, b, k, s, col, sa, off) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (!k || L * k < 0.05) return "";
+  const nx = (sa > 0 ? dy : -dy) / L, ny = (sa > 0 ? -dx : dx) / L, mx = (a[0] + b[0]) / 2 + nx * off, my = (a[1] + b[1]) / 2 + ny * off;
+  return `<text x="${mx}" y="${my + 4 * s}" font-size="${11 * s}" fill="${col}" text-anchor="middle" font-weight="600" paint-order="stroke" stroke="#fff" stroke-width="${3 * s}" stroke-linejoin="round" pointer-events="none">${mtFmt(L * k)} m</text>`;
+}
+const mtSignedArea = (p) => p.reduce((t, q, i) => { const n = p[(i + 1) % p.length]; return t + (q[0] * n[1] - n[0] * q[1]); }, 0);
+function mtDrawnSvg(it, s, sel, k, id) {
+  const pts = it.pts, P = (a) => `${a[0]},${a[1]}`, cotes = mtData().cotes !== false;
+  let out = "";
+  if (it.k === "room") {
+    const col = it.col || MT_ROOMCOL[0], c = mtCentroid(pts), sa = mtSignedArea(pts);
+    out += `<polygon ${id} points="${pts.map(P).join(" ")}" fill="${col}" fill-opacity="${sel ? 0.28 : 0.15}" stroke="${col}" stroke-width="${1.6 * s}" stroke-linejoin="round"/>`;
+    out += `<text x="${c[0]}" y="${c[1] - 8 * s}" font-size="${13 * s}" fill="#1f2937" text-anchor="middle" font-weight="700" pointer-events="none">${esc(it.label || "Pièce")}</text>`;
+    out += k ? mtBadge(c[0], c[1] + 12 * s, `${mtFmt(mtArea(pts) * k * k)} m²`, col, s) : mtBadge(c[0], c[1] + 12 * s, "échelle ?", "#6b7280", s);
+    if (cotes) pts.forEach((a, i) => { out += mtCote(a, pts[(i + 1) % pts.length], k, s, col, sa, 14 * s); });
+  } else if (it.k === "wall") {
+    const w = k ? (it.t || 0.2) / k : 6 * s, d = pts.map(P).join(" ") + (it.closed ? " " + P(pts[0]) : "");
+    out += `<polyline ${id} points="${d}" fill="none" stroke="#27303f" stroke-width="${w}" stroke-linejoin="miter" stroke-linecap="${it.closed ? "butt" : "square"}"/>`;
+    out += `<polyline ${id} points="${d}" fill="none" stroke="#000" stroke-opacity="0" stroke-width="${Math.max(w, 14 * s)}"/>`;
+    if (cotes && k) { const sa = it.closed ? mtSignedArea(pts) : 1, n = pts.length, segs = it.closed ? n : n - 1; for (let i = 0; i < segs; i++) out += mtCote(pts[i], pts[(i + 1) % n], k, s, "#475569", sa, w / 2 + 11 * s); }
+  } else if (it.k === "open") {
+    const cat = MT_CATS[it.c], par = it.par || {}, w = k ? (Number(par.ow ?? cat.ow) || 0.9) / k : 30 * s, th = (k ? (it.tw || 0.2) / k : 6 * s) + 2 * s, door = it.c === "porte", [x, y] = pts[0], hh = th / 2;
+    const tf = `translate(${x} ${y}) rotate(${it.ang || 0})${it.flip ? " scale(1 -1)" : ""}${it.mir ? " scale(-1 1)" : ""}`;
+    out += `<g ${id} transform="${tf}"><rect x="${-w / 2}" y="${-hh}" width="${w}" height="${th}" fill="#fff"/>`;
+    if (door) out += `<line x1="${-w / 2}" y1="0" x2="${-w / 2}" y2="${-w}" stroke="#334155" stroke-width="${1.4 * s}"/><path d="M ${-w / 2} ${-w} A ${w} ${w} 0 0 1 ${w / 2} 0" fill="none" stroke="#64748b" stroke-width="${1 * s}" stroke-dasharray="${3 * s} ${2 * s}"/><line x1="${-w / 2}" y1="${-hh}" x2="${w / 2}" y2="${-hh}" stroke="#334155" stroke-width="${s}"/><line x1="${-w / 2}" y1="${hh}" x2="${w / 2}" y2="${hh}" stroke="#334155" stroke-width="${s}"/>`;
+    else out += [-hh, 0, hh].map((yy) => `<line x1="${-w / 2}" y1="${yy}" x2="${w / 2}" y2="${yy}" stroke="#0e7490" stroke-width="${1.2 * s}"/>`).join("") + `<line x1="${-w / 2}" y1="${-hh}" x2="${-w / 2}" y2="${hh}" stroke="#0e7490" stroke-width="${1.2 * s}"/><line x1="${w / 2}" y1="${-hh}" x2="${w / 2}" y2="${hh}" stroke="#0e7490" stroke-width="${1.2 * s}"/>`;
+    out += `<rect x="${-w / 2}" y="${-Math.max(hh, w / 2)}" width="${w}" height="${Math.max(hh, w / 2) * 2}" fill="#000" fill-opacity="0"/></g>`;
+  } else if (it.k === "dim") {
+    const [a, b] = pts, dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy) || 1, off = 22 * s, nx = dy / L * off, ny = -dx / L * off, a2 = [a[0] + nx, a[1] + ny], b2 = [b[0] + nx, b[1] + ny], c = "#1d4ed8";
+    let ang = (Math.atan2(dy, dx) * 180) / Math.PI; if (ang > 90 || ang < -90) ang += 180;
+    const tick = (q) => `<line x1="${q[0] - 5 * s}" y1="${q[1] + 5 * s}" x2="${q[0] + 5 * s}" y2="${q[1] - 5 * s}" stroke="${c}" stroke-width="${1.6 * s}"/>`;
+    out += `<g ${id}><line x1="${a[0]}" y1="${a[1]}" x2="${a2[0]}" y2="${a2[1]}" stroke="${c}" stroke-width="${s}"/><line x1="${b[0]}" y1="${b[1]}" x2="${b2[0]}" y2="${b2[1]}" stroke="${c}" stroke-width="${s}"/><line x1="${a2[0]}" y1="${a2[1]}" x2="${b2[0]}" y2="${b2[1]}" stroke="${c}" stroke-width="${1.4 * s}"/>${tick(a2)}${tick(b2)}`;
+    const mx = (a2[0] + b2[0]) / 2, my = (a2[1] + b2[1]) / 2;
+    out += `<text x="${mx}" y="${my - 4 * s}" transform="rotate(${ang} ${mx} ${my})" font-size="${12 * s}" fill="${c}" text-anchor="middle" font-weight="700" paint-order="stroke" stroke="#fff" stroke-width="${3 * s}">${k ? mtFmt(L * k) + " m" : "échelle ?"}</text></g>`;
+  }
+  return out;
+}
 function mtItemSvg(it, s, sel) {
   const R = mtReg(MT.plan), k = mtScaleOf(MT.plan, it.p), cat = MT_CATS[it.c], col = cat?.c || it.col || "#e11d48", sw = 2 * s;
   const pts = it.pts, P = (a) => `${a[0]},${a[1]}`, id = `data-id="${it.id}"`;
   const lab = it.label ? it.label + " · " : "";
   let out = "";
-  if (it.k === "area") {
+  if (["room", "wall", "open", "dim"].includes(it.k)) out += mtDrawnSvg(it, s, sel, k, id);
+  else if (it.k === "area") {
     const q = mtItemQ(it, R, k), c = mtCentroid(pts);
     out += `<polygon ${id} points="${pts.map(P).join(" ")}" fill="${col}" fill-opacity="${sel ? 0.3 : 0.18}" stroke="${col}" stroke-width="${sw}" stroke-linejoin="round"/>`;
     if (q.val != null) out += mtBadge(c[0], c[1], `${lab}${mtFmt(q.val)} ${q.unit}`, col, s);
@@ -452,14 +571,15 @@ function mtItemSvg(it, s, sel) {
   if (sel) {
     const xs = pts.map((a) => a[0]), ys = pts.map((a) => a[1]), pad = 6 * s;
     out += `<rect x="${Math.min(...xs) - pad}" y="${Math.min(...ys) - pad}" width="${Math.max(...xs) - Math.min(...xs) + 2 * pad}" height="${Math.max(...ys) - Math.min(...ys) + 2 * pad}" fill="none" stroke="#2563eb" stroke-width="${s}" stroke-dasharray="${5 * s} ${4 * s}" pointer-events="none"/>`;
-    if (["area", "line", "arrow"].includes(it.k)) out += pts.map((a, i) => `<circle data-h="${i}" cx="${a[0]}" cy="${a[1]}" r="${5 * s}" fill="#fff" stroke="#2563eb" stroke-width="${2 * s}" style="cursor:move"/>`).join("");
+    if (["area", "line", "arrow", "wall", "room", "dim"].includes(it.k)) out += pts.map((a, i) => `<circle data-h="${i}" cx="${a[0]}" cy="${a[1]}" r="${5 * s}" fill="#fff" stroke="#2563eb" stroke-width="${2 * s}" style="cursor:move"/>`).join("");
   }
   return out;
 }
 function mtDraw() {
   const el = $("#mtsvg"); if (!el) return;
   const s = 1 / MT.zoom;
-  let h = (mtData().items || []).filter((i) => i.p === MT.page).map((i) => mtItemSvg(i, s, MT.sel === i.id)).join("");
+  const ord = { room: 0, area: 1, wall: 2, line: 3, open: 4, dim: 5 };
+  let h = (mtData().items || []).filter((i) => i.p === MT.page && !i.from).sort((a, b) => (ord[a.k] ?? 6) - (ord[b.k] ?? 6)).map((i) => mtItemSvg(i, s, MT.sel === i.id)).join("");
   const d = MT.draft;
   if (d) {
     const col = MT_CATS[d.c]?.c || "#e11d48", pts = d.cur ? [...d.pts, d.cur] : d.pts, k = mtScaleOf(MT.plan, MT.page), R = mtReg(MT.plan);
@@ -472,6 +592,17 @@ function mtDraw() {
         const tmp = { c: d.c, k: d.k, pts, closed: false, par: {} }, q = d.k === "area" ? mtItemQ({ ...tmp, pts: pts.length > 2 ? pts : [...pts, ...pts, ...pts] }, R, k) : mtItemQ(tmp, R, k);
         if (q?.val != null) h += mtBadge(d.cur[0] + 12 * s, d.cur[1] - 16 * s, d.k === "line" ? `${mtFmt(q.L ?? q.val)} ml` : `${mtFmt(q.val)} ${q.unit}`, col, s, "start");
       }
+    } else if ((d.k === "wall" || d.k === "roompoly" || d.k === "dim") && k) {
+      const col2 = d.k === "wall" ? "#27303f" : d.k === "dim" ? "#1d4ed8" : "#2563eb", all = d.cur ? [...d.pts, d.cur] : d.pts;
+      if (d.k === "wall") h += `<polyline points="${all.map((a) => a.join(",")).join(" ")}" fill="none" stroke="${col2}" stroke-opacity=".45" stroke-width="${MT.wallT / k}" stroke-linejoin="miter"/>`;
+      else if (d.k === "roompoly" && all.length > 2) h += `<polygon points="${all.map((a) => a.join(",")).join(" ")}" fill="${col2}" fill-opacity=".14" stroke="${col2}" stroke-width="${1.6 * s}" stroke-dasharray="${6 * s} ${4 * s}"/>`;
+      else h += `<polyline points="${all.map((a) => a.join(",")).join(" ")}" fill="none" stroke="${col2}" stroke-width="${1.6 * s}" stroke-dasharray="${6 * s} ${4 * s}"/>`;
+      h += d.pts.map((a) => `<circle cx="${a[0]}" cy="${a[1]}" r="${4 * s}" fill="#fff" stroke="${col2}" stroke-width="${1.5 * s}"/>`).join("");
+      if (d.cur && d.pts.length) { const l = d.pts[d.pts.length - 1], len = Math.hypot(d.cur[0] - l[0], d.cur[1] - l[1]) * k; h += mtBadge(d.cur[0] + 12 * s, d.cur[1] - 16 * s, MT.typed ? `${MT.typed} m ↵` : `${mtFmt(len)} m`, col2, s, "start"); }
+    } else if (d.k === "roomrect" && d.cur && k) {
+      const a = d.pts[0], b = d.cur, r = [a, [b[0], a[1]], b, [a[0], b[1]]];
+      h += `<polygon points="${r.map((x) => x.join(",")).join(" ")}" fill="#2563eb" fill-opacity=".14" stroke="#2563eb" stroke-width="${1.6 * s}" stroke-dasharray="${6 * s} ${4 * s}"/>`;
+      h += mtBadge((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, `${mtFmt(Math.abs(b[0] - a[0]) * k)} × ${mtFmt(Math.abs(b[1] - a[1]) * k)} m`, "#2563eb", s);
     } else if (d.k === "rect" && d.cur) {
       const a = d.pts[0], b = d.cur, r = [a, [b[0], a[1]], b, [a[0], b[1]]];
       h += `<polygon points="${r.map((x) => x.join(",")).join(" ")}" fill="${col}" fill-opacity=".15" stroke="${col}" stroke-width="${2 * s}" stroke-dasharray="${6 * s} ${4 * s}"/>`;
@@ -488,7 +619,9 @@ const mtPoint = (e) => { const r = $("#mtpg").getBoundingClientRect(); return [(
 const mtSnapAngle = (a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], ang = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4), d = Math.hypot(dx, dy); return [a[0] + d * Math.cos(ang), a[1] + d * Math.sin(ang)]; };
 function mtAddItem(o) {
   const n = (mtData().items || []).filter((i) => i.c === o.c && i.k === o.k).length + 1, cat = MT_CATS[o.c];
-  const it = { id: mtId(), p: MT.page, label: cat && o.k !== "count" ? `${cat.s} ${n}` : undefined, ...o };
+  let label = cat && o.k !== "count" ? `${cat.s} ${n}` : undefined;
+  if (MT_LBL[o.k]) label = `${MT_LBL[o.k]} ${n}`; else if (o.k === "open") label = `${o.c === "porte" ? "Porte" : "Fenêtre"} ${n}`;
+  const it = { id: mtId(), p: MT.page, label, ...(o.k === "room" ? { col: MT_ROOMCOL[(n - 1) % MT_ROOMCOL.length] } : {}), ...o };
   mtMut(() => mtData().items.push(it)); MT.sel = it.id; mtSide(); mtDraw();
   return it;
 }
@@ -496,9 +629,88 @@ function mtFinishPoly() {
   const d = MT.draft; if (!d) return;
   const pts = []; d.pts.forEach((p) => { if (!pts.length || Math.hypot(p[0] - pts[pts.length - 1][0], p[1] - pts[pts.length - 1][1]) > 2 / MT.zoom) pts.push(p); });
   MT.draft = null;
-  const min = d.k === "area" ? 3 : 2;
-  if (pts.length >= min) mtAddItem({ k: d.k, c: d.c, pts, closed: !!d.closed }); else mtDraw();
+  const min = d.k === "area" || d.k === "roompoly" ? 3 : 2;
+  if (pts.length < min) return mtDraw();
+  if (d.k === "wall") mtAddItem({ k: "wall", c: null, pts, t: MT.wallT, closed: !!d.closed });
+  else if (d.k === "roompoly") mtAddItem({ k: "room", c: null, pts });
+  else mtAddItem({ k: d.k, c: d.c, pts, closed: !!d.closed });
 }
+/* ----- aides au dessin : aimant, grille, mur le plus proche, saisie de longueur ----- */
+function mtSnapPt(pt, ref, shift) {
+  let p = pt;
+  const k = mtScaleOf(MT.plan, MT.page), step = Number(mtData().snap) || 0;
+  if (shift && ref) p = mtSnapAngle(ref, p);
+  else if (step && k) { const g = step / k; p = [Math.round(p[0] / g) * g, Math.round(p[1] / g) * g]; }
+  if (mtData().magnet !== false) {
+    let best = null, bd = 9 / MT.zoom;
+    const cand = [...(mtData().items || []).filter((i) => i.p === MT.page && ["wall", "room", "area", "line", "dim"].includes(i.k)).flatMap((i) => i.pts), ...(MT.draft?.pts || [])];
+    for (const a of cand) { const d = Math.hypot(a[0] - pt[0], a[1] - pt[1]); if (d < bd) { bd = d; best = a; } }
+    if (best) p = [best[0], best[1]];
+  }
+  return p;
+}
+function mtWallAt(pt) {
+  const k = mtScaleOf(MT.plan, MT.page); let best = null;
+  for (const it of mtData().items || []) {
+    if (it.p !== MT.page || (it.k !== "wall" && it.k !== "room")) continue;
+    const th = it.k === "wall" ? it.t || 0.2 : 0.1, n = it.pts.length, segs = it.k === "room" || it.closed ? n : n - 1;
+    for (let i = 0; i < segs; i++) {
+      const a = it.pts[i], b = it.pts[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy; if (!L2) continue;
+      const u = Math.max(0, Math.min(1, ((pt[0] - a[0]) * dx + (pt[1] - a[1]) * dy) / L2)), q = [a[0] + u * dx, a[1] + u * dy], d = Math.hypot(pt[0] - q[0], pt[1] - q[1]);
+      if (d < (k ? th / k / 2 : 4) + 14 / MT.zoom && (!best || d < best.d)) best = { d, p: q, ang: (Math.atan2(dy, dx) * 180) / Math.PI, tw: th };
+    }
+  }
+  return best;
+}
+function mtTypedApply() {
+  const d = MT.draft, k = mtScaleOf(MT.plan, MT.page), len = parseNum(MT.typed); MT.typed = "";
+  if (!d || !k || !(len > 0) || !d.pts.length) return mtHint();
+  const last = d.pts[d.pts.length - 1], cur = d.cur || [last[0] + 1, last[1]];
+  let dx = cur[0] - last[0], dy = cur[1] - last[1]; const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+  if (Math.abs(dy) < 0.1) { dx = Math.sign(dx) || 1; dy = 0; } else if (Math.abs(dx) < 0.1) { dy = Math.sign(dy) || 1; dx = 0; }
+  const np = [last[0] + (dx * len) / k, last[1] + dy * len / k];
+  if (d.k === "dim") { MT.draft = null; mtAddItem({ k: "dim", c: null, pts: [last, np] }); mtSetTool("sel"); return; }
+  d.pts.push(np); d.cur = null; mtDraw(); mtHint();
+}
+function mtPolyClick(e, pt, kind) {
+  const now = Date.now(), ld = MT.lastDown; MT.lastDown = { t: now, x: e.clientX, y: e.clientY };
+  if (MT.draft && ld && now - ld.t < 380 && Math.hypot(e.clientX - ld.x, e.clientY - ld.y) < 8) return mtFinishPoly(); // double clic = terminer
+  if (!MT.draft) MT.draft = { k: kind, c: MT.cat, pts: [pt] };
+  else {
+    const first = MT.draft.pts[0], close = MT.draft.pts.length >= 3 && Math.hypot(pt[0] - first[0], pt[1] - first[1]) < 10 / MT.zoom;
+    if (close) { MT.draft.closed = true; return mtFinishPoly(); }
+    MT.draft.pts.push(pt);
+  }
+  mtDraw();
+}
+// Génère des quantités à partir d'une pièce ou d'un mur dessiné (sans double comptage : l'élément dérivé porte « from »)
+function mtGen(c) {
+  const it = (mtData().items || []).find((i) => i.id === MT.sel), cat = MT_CATS[c]; if (!it || !cat || !["room", "wall"].includes(it.k)) return;
+  const src = it.id, lab = `${it.label || (it.k === "room" ? "Pièce" : "Mur")} · ${cat.s}`;
+  mtAddItem({ k: cat.k, c, label: lab, from: src, pts: it.pts.map((a) => [...a]), ...(cat.k === "line" ? { closed: it.k === "room" || !!it.closed } : {}) });
+  MT.sel = src; mtSide(); mtDraw(); toast(`${cat.l} ajouté aux quantités.`, "ok");
+}
+function mtRoomDim() {
+  if (!guard()) return;
+  const k = mtScaleOf(MT.plan, MT.page);
+  if (!k) { toast("Définissez d'abord l'échelle de cette page (outil Échelle).", "wn"); return mtSetTool("calib"); }
+  modal("Ajouter une pièce par ses dimensions", `<div class="frm">${fld({ k: "nom", l: "Nom de la pièce", r: 0, ph: "Séjour, Chambre 1…", cls: "full" })}${fld({ k: "lg", l: "Longueur (m)", t: "number", r: 1, v: "4" })}${fld({ k: "la", l: "Largeur (m)", t: "number", r: 1, v: "3" })}
+    ${fld({ k: "murs", l: "Ajouter les murs autour", t: "select", r: 0, cls: "full", v: "1", o: [{ v: "1", l: "Oui (épaisseur choisie à gauche)" }, { v: "0", l: "Non, seulement la pièce" }] })}</div>`, {
+    submit: "Ajouter",
+    onSubmit: async (v, api) => {
+      const L = parseNum(v.lg), l = parseNum(v.la); if (!(L > 0 && l > 0)) throw new Error("Saisissez une longueur et une largeur.");
+      api.close();
+      const vw = $("#mtv"), pr = $("#mtpg").getBoundingClientRect(), vr = vw.getBoundingClientRect();
+      let cx = (vr.left + vr.width / 2 - pr.left) / MT.zoom - L / k / 2, cy = (vr.top + vr.height / 2 - pr.top) / MT.zoom - l / k / 2;
+      cx = Math.max(10, Math.min(cx, MT.pw - L / k - 10)); cy = Math.max(10, Math.min(cy, MT.ph - l / k - 10));
+      const a = mtSnapPt([cx, cy]), pts = [a, [a[0] + L / k, a[1]], [a[0] + L / k, a[1] + l / k], [a[0], a[1] + l / k]];
+      const room = mtAddItem({ k: "room", c: null, pts, r: 1, ...(v.nom?.trim() ? { label: v.nom.trim() } : {}) });
+      if (v.murs === "1") mtAddItem({ k: "wall", c: null, pts: pts.map((q) => [...q]), t: MT.wallT, closed: true });
+      MT.sel = room.id; mtSide(); mtDraw(); mtSetTool("sel");
+    },
+  });
+}
+
 function mtBind() {
   const v = $("#mtv"), svgEl = $("#mtsvg");
   svgEl.addEventListener("pointerdown", (e) => {
@@ -512,19 +724,21 @@ function mtBind() {
       else { MT.sel = null; mtDraw(); mtSide(); }
       return;
     }
-    if (["rect", "poly", "line"].includes(t) && !k) { toast("Définissez d'abord l'échelle de cette page (outil Échelle).", "wn"); return mtSetTool("calib"); }
-    if (t === "rect") { MT.draft = { k: "rect", c: MT.cat, pts: [pt], cur: pt }; svgEl.setPointerCapture(e.pointerId); }
-    else if (t === "poly" || t === "line") {
-      const kind = t === "poly" ? "area" : "line", now = Date.now(), ld = MT.lastDown;
-      MT.lastDown = { t: now, x: e.clientX, y: e.clientY };
-      if (MT.draft && ld && now - ld.t < 380 && Math.hypot(e.clientX - ld.x, e.clientY - ld.y) < 8) return mtFinishPoly(); // double clic = terminer
-      if (!MT.draft) MT.draft = { k: kind, c: MT.cat, pts: [pt] };
-      else {
-        const first = MT.draft.pts[0], close = MT.draft.pts.length >= (kind === "area" ? 3 : 3) && Math.hypot(pt[0] - first[0], pt[1] - first[1]) < 10 / MT.zoom;
-        if (close) { MT.draft.closed = true; return mtFinishPoly(); }
-        MT.draft.pts.push(e.shiftKey ? mtSnapAngle(MT.draft.pts[MT.draft.pts.length - 1], pt) : pt);
-      }
-      mtDraw();
+    if (["rect", "poly", "line", "wall", "room", "door", "win", "dim"].includes(t) && !k) { toast("Définissez d'abord l'échelle de cette page (outil Échelle).", "wn"); return mtSetTool("calib"); }
+    const last = MT.draft?.pts?.[MT.draft.pts.length - 1], spt = ["rect", "poly", "line", "wall", "room", "dim"].includes(t) ? mtSnapPt(pt, last, e.shiftKey && !!MT.draft) : pt;
+    if (t === "rect") { MT.draft = { k: "rect", c: MT.cat, pts: [spt], cur: spt }; svgEl.setPointerCapture(e.pointerId); }
+    else if (t === "poly" || t === "line" || t === "wall") mtPolyClick(e, spt, t === "poly" ? "area" : t);
+    else if (t === "room") {
+      if (MT.draft?.k === "roompoly") mtPolyClick(e, spt, "roompoly");
+      else { MT.draft = { k: "roomrect", pts: [spt], cur: spt }; svgEl.setPointerCapture(e.pointerId); }
+    } else if (t === "dim") {
+      MT.draft = MT.draft || { k: "dim", pts: [] }; MT.draft.pts.push(spt);
+      if (MT.draft.pts.length === 2) { const [a, b] = MT.draft.pts; MT.draft = null; if (Math.hypot(a[0] - b[0], a[1] - b[1]) > 2 / MT.zoom) { mtAddItem({ k: "dim", c: null, pts: [a, b] }); mtSetTool("sel"); } }
+      mtDraw(); mtHint();
+    } else if (t === "door" || t === "win") {
+      const w = mtWallAt(pt), c = t === "door" ? "porte" : "fenetre";
+      mtAddItem({ k: "open", c, pts: [w ? w.p : pt], ang: w ? Math.round(w.ang * 10) / 10 : 0, tw: w ? w.tw : 0.2 });
+      if (!w) toast("Aucun mur à cet endroit : l'ouverture est posée à plat. Cliquez sur un mur pour qu'elle s'oriente.", "wn");
     } else if (t === "count") {
       const ex = (mtData().items || []).find((i) => i.k === "count" && i.c === MT.cat && i.p === MT.page);
       if (ex) mtMut(() => ex.pts.push(pt)); else mtAddItem({ k: "count", c: MT.cat, pts: [pt] });
@@ -549,7 +763,8 @@ function mtBind() {
     }
     const d = MT.draft; if (!d) return;
     if (d.k === "pen") { const l = d.pts[d.pts.length - 1]; if (Math.hypot(pt[0] - l[0], pt[1] - l[1]) > 2 / MT.zoom) d.pts.push(pt); }
-    else d.cur = (e.shiftKey && d.pts.length && ["line", "area", "calib"].includes(d.k)) ? mtSnapAngle(d.pts[d.pts.length - 1], pt) : pt;
+    else if (["wall", "roompoly", "roomrect", "dim", "line", "area", "rect"].includes(d.k)) d.cur = mtSnapPt(pt, d.pts[d.pts.length - 1], e.shiftKey && d.pts.length > 0 && d.k !== "roomrect" && d.k !== "rect");
+    else d.cur = (e.shiftKey && d.pts.length && ["calib"].includes(d.k)) ? mtSnapAngle(d.pts[d.pts.length - 1], pt) : pt;
     mtDraw();
   });
   const up = (e) => {
@@ -561,14 +776,18 @@ function mtBind() {
     }
     const d = MT.draft; if (!d) return;
     if (d.k === "rect") {
-      const a = d.pts[0], b = mtPoint(e); MT.draft = null;
+      const a = d.pts[0], b = mtSnapPt(mtPoint(e)); MT.draft = null;
       if (Math.abs(a[0] - b[0]) > 4 / MT.zoom && Math.abs(a[1] - b[1]) > 4 / MT.zoom) mtAddItem({ k: "area", c: d.c, pts: [a, [b[0], a[1]], b, [a[0], b[1]]], r: 1 }); else mtDraw();
+    } else if (d.k === "roomrect") {
+      const a = d.pts[0], b = mtSnapPt(mtPoint(e)); MT.draft = null;
+      if (Math.abs(a[0] - b[0]) > 6 / MT.zoom && Math.abs(a[1] - b[1]) > 6 / MT.zoom) mtAddItem({ k: "room", c: null, pts: [a, [b[0], a[1]], b, [a[0], b[1]]], r: 1 });
+      else { MT.draft = { k: "roompoly", pts: [a] }; MT.lastDown = { t: Date.now(), x: e.clientX, y: e.clientY }; mtDraw(); }
     } else if (d.k === "pen") { MT.draft = null; if (d.pts.length > 2) mtAddItem({ k: "pen", c: null, pts: d.pts }); else mtDraw(); }
     else if (d.k === "arrow") { const b = mtPoint(e); MT.draft = null; if (Math.hypot(b[0] - d.pts[0][0], b[1] - d.pts[0][1]) > 6 / MT.zoom) mtAddItem({ k: "arrow", c: null, pts: [d.pts[0], b] }); else mtDraw(); }
   };
   svgEl.addEventListener("pointerup", up);
   svgEl.addEventListener("pointercancel", () => { MT.pan = null; MT.drag = null; });
-  svgEl.addEventListener("dblclick", () => { if (MT.draft && ["area", "line"].includes(MT.draft.k)) mtFinishPoly(); });
+  svgEl.addEventListener("dblclick", () => { if (MT.draft && ["area", "line", "wall", "roompoly"].includes(MT.draft.k)) mtFinishPoly(); });
   v.addEventListener("wheel", (e) => {
     if (!(e.ctrlKey || e.metaKey)) return;
     e.preventDefault(); const r = v.getBoundingClientRect();
@@ -579,13 +798,19 @@ function mtBind() {
     const b = e.target.closest("button,[data-mt-sel]"); if (!b) return;
     if (b.dataset.mtTool) return mtSetTool(b.dataset.mtTool);
     if (b.dataset.mtCat) { MT.cat = b.dataset.mtCat; mtTools(); mtHint(); return; }
+    if (b.dataset.mtGen) return mtGen(b.dataset.mtGen);
     if (b.dataset.mtSel) { const it = mtData().items.find((i) => i.id === b.dataset.mtSel); if (it) { MT.sel = it.id; if (it.p !== MT.page) mtLoadPage(it.p); else { mtDraw(); mtSide(); } } return; }
     const a = b.dataset.mt; if (!a) return;
     ({ undo: mtUndo, redo: mtRedo, zin: () => mtZoom(MT.zoom * 1.25), zout: () => mtZoom(MT.zoom / 1.25), fit: mtFit,
       prev: () => MT.page > 1 && mtLoadPage(MT.page - 1, true), next: () => MT.page < MT.np && mtLoadPage(MT.page + 1, true),
-      quant: mtQuantModal, del: () => mtDelete(), scale: mtScaleForm, csv: () => mtCsv(), pdf: () => mtExportPdf(), png: () => mtExportPng() })[a]?.();
+      quant: mtQuantModal, roomdim: mtRoomDim, flip: () => mtToggle("flip"), mir: () => mtToggle("mir"), png: () => mtExportPng(), del: () => mtDelete(), scale: mtScaleForm, csv: () => mtCsv(), pdf: () => mtExportPdf(), png: () => mtExportPng() })[a]?.();
   });
-  $("#mt").addEventListener("change", (e) => { const t = e.target; if (t.dataset?.mtf) mtField(t); });
+  $("#mt").addEventListener("change", (e) => {
+    const t = e.target; if (t.dataset?.mtf) mtField(t);
+    const o = t.dataset?.mtopt; if (!o) return;
+    if (o === "wallT") { MT.wallT = Number(t.value) || 0.2; return mtHint(); }
+    mtData()[o] = t.type === "checkbox" ? t.checked : Number(t.value); mtSaveSoon(); mtDraw();
+  });
   MT.key = (e) => {
     if (!$("#mt")) return mtUnmount();
     if (e.target.closest("input,textarea,select") || document.querySelector(".md")) return;
@@ -594,18 +819,27 @@ function mtBind() {
     if ((e.ctrlKey || e.metaKey) && key === "z") { e.preventDefault(); return e.shiftKey ? mtRedo() : mtUndo(); }
     if ((e.ctrlKey || e.metaKey) && key === "y") { e.preventDefault(); return mtRedo(); }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (key === "escape") { MT.draft = null; MT.calib = null; mtDraw(); mtHint(); return; }
-    if (key === "enter" && MT.draft && ["area", "line"].includes(MT.draft.k)) return mtFinishPoly();
+    if (key === "escape") { MT.draft = null; MT.calib = null; MT.typed = ""; mtDraw(); mtHint(); return; }
+    if (key === "enter" && MT.draft && ["area", "line", "wall", "roompoly"].includes(MT.draft.k) && !MT.typed) return mtFinishPoly();
     if (key === "backspace" && MT.draft?.pts?.length) { MT.draft.pts.pop(); if (!MT.draft.pts.length) MT.draft = null; mtDraw(); return; }
+    if (MT.draft?.pts?.length && ["wall", "roompoly", "line", "area", "dim"].includes(MT.draft.k)) {
+      if (/^[0-9.,]$/.test(e.key)) { e.preventDefault(); MT.typed += e.key; mtHint(); mtDraw(); return; }
+      if (key === "enter" && MT.typed) { e.preventDefault(); return mtTypedApply(); }
+      if (key === "backspace" && MT.typed) { e.preventDefault(); MT.typed = MT.typed.slice(0, -1); mtHint(); mtDraw(); return; }
+    }
     if ((key === "delete" || key === "backspace") && MT.sel) { e.preventDefault(); return mtDelete(); }
     if (key === "+" || key === "=") return mtZoom(MT.zoom * 1.25);
     if (key === "-") return mtZoom(MT.zoom / 1.25);
-    const t = [...MT_TOOLS, ...MT_ANNO, ["pan", "", "H"]].find((x) => x[2].toLowerCase() === key);
+    const t = [...MT_DRAW, ...MT_TOOLS, ...MT_ANNO, ["pan", "", "H"]].find((x) => x[2].toLowerCase() === key);
     if (t) mtSetTool(t[0]);
   };
   MT.keyup = (e) => { if (e.code === "Space") MT.space = false; };
   document.addEventListener("keydown", MT.key); document.addEventListener("keyup", MT.keyup);
   window.addEventListener("resize", () => { if ($("#mt")) { mtHeight(); mtDraw(); } });
+}
+function mtToggle(key) {
+  const it = (mtData().items || []).find((i) => i.id === MT.sel); if (!it || it.k !== "open") return;
+  mtMut(() => { it[key] = !it[key]; });
 }
 function mtDelete() {
   if (!MT.sel) return;
@@ -649,11 +883,20 @@ function mtTextForm(kind, pt) {
 function mtSide() {
   const side = $("#mtside"); if (!side) return;
   const R = mtReg(MT.plan), items = (mtData().items || []);
-  const ms = items.filter((i) => MT_CATS[i.c]), an = items.filter((i) => !MT_CATS[i.c]);
+  const ms = items.filter((i) => MT_CATS[i.c]), dr = items.filter((i) => i.k === "room" || i.k === "wall"), an = items.filter((i) => !MT_CATS[i.c] && !["room", "wall", "dim"].includes(i.k));
+  const kk = mtScaleOf(MT.plan, MT.page), drVal = (i) => (kk == null ? "<em>échelle ?</em>" : i.k === "room" ? `${mtFmt(mtArea(i.pts) * kk * kk)} m²` : `${mtFmt(mtLen(i.pts, i.closed) * kk)} ml`);
   const val = (i) => { const q = mtItemQ(i, R, mtScaleOf(MT.plan, i.p)); return q?.val == null ? "<em>échelle ?</em>" : `${mtFmt(q.val)} ${q.unit}`; };
   const t = mtTotals(MT.plan), sel = items.find((i) => i.id === MT.sel);
   let det = "";
-  if (sel) {
+  if (sel && ["room", "wall", "dim"].includes(sel.k)) {
+    const k0 = mtScaleOf(MT.plan, sel.p), inp2 = (key, label, v, unit) => `<label class="mt-f"><span>${label}</span><input data-mtf="${key}" inputmode="decimal" value="${esc(v ?? "")}"><em>${unit}</em></label>`;
+    const gens = sel.k === "room" ? ["carrelage", "peint_plaf", "placo_pl", "beton", "peint_murs", "lineaire"] : sel.k === "wall" ? ["placo_cl", "peint_murs", "lineaire"] : [];
+    det = `<h3>Détails</h3><div class="mt-det">${sel.k !== "dim" ? `<label class="mt-f"><span>Nom</span><input data-mtf="label" value="${esc(sel.label || "")}"></label>` : ""}
+      ${k0 ? `<dl class="mt-dl">${sel.k === "room" ? `<dt>Surface</dt><dd><b>${mtFmt(mtArea(sel.pts) * k0 * k0)} m²</b></dd><dt>Périmètre</dt><dd>${mtFmt(mtLen(sel.pts, true) * k0)} m</dd>${sel.r && sel.pts.length === 4 ? `<dt>Dimensions</dt><dd>${mtFmt(Math.hypot(sel.pts[1][0] - sel.pts[0][0], sel.pts[1][1] - sel.pts[0][1]) * k0)} × ${mtFmt(Math.hypot(sel.pts[3][0] - sel.pts[0][0], sel.pts[3][1] - sel.pts[0][1]) * k0)} m</dd>` : ""}` : `<dt>Longueur</dt><dd><b>${mtFmt(mtLen(sel.pts, sel.closed) * k0)} m</b></dd>`}</dl>` : ""}
+      ${sel.k === "wall" ? `<label class="mt-f"><span>Épaisseur</span><select data-mtf="t">${MT_WALLT.map(([v, l]) => `<option value="${v}"${v === (sel.t || 0.2) ? " selected" : ""}>${l}</option>`).join("")}</select></label>` : ""}
+      ${gens.length ? `<p class="mt-gen-t">Ajouter aux quantités :</p><div class="mt-gen">${gens.map((c) => `<button type="button" class="chip-b" data-mt-gen="${c}"><i style="background:${MT_CATS[c].c}"></i>${esc(MT_CATS[c].s)}</button>`).join("")}</div>` : ""}
+      <button type="button" class="btn o sm" data-mt="del">Supprimer</button></div>`;
+  } else if (sel) {
     const cat = MT_CATS[sel.c], k = mtScaleOf(MT.plan, sel.p), q = cat ? mtItemQ(sel, R, k) : null, par = sel.par || {}, inp = (key, label, v, unit) => `<label class="mt-f"><span>${label}</span><input data-mtf="${key}" inputmode="decimal" value="${esc(v ?? "")}"><em>${unit}</em></label>`;
     det = `<h3>Détails de la mesure</h3><div class="mt-det">
       ${cat ? `<label class="mt-f"><span>Nom</span><input data-mtf="label" value="${esc(sel.label || "")}"></label>
@@ -664,14 +907,15 @@ function mtSide() {
       ${sel.c === "placo_cl" ? inp("faces", "Faces", par.faces ?? 1, "1 ou 2") : ""}
       ${sel.c === "beton" ? inp("ep", "Épaisseur", par.ep ?? "", `m (défaut ${fmtNum(R.ep, 2)})`) : ""}
       ${cat?.k === "count" ? inp("ow", "Largeur", par.ow ?? "", `m (défaut ${fmtNum(cat.ow, 2)})`) + inp("oh", "Hauteur", par.oh ?? "", `m (défaut ${fmtNum(cat.oh, 2)})`) : ""}
+      ${sel.k === "open" ? `<div class="mt-gen"><button type="button" class="chip-b" data-mt="flip">Inverser le sens</button>${sel.c === "porte" ? `<button type="button" class="chip-b" data-mt="mir">Changer la charnière</button>` : ""}</div>` : ""}
       <button type="button" class="btn o sm" data-mt="del">Supprimer</button></div>`;
   }
   const sc = mtScaleOf(MT.plan, MT.page), mm = (u) => fmtNum(u * 25.4 / 72, 0);
-  side.innerHTML = `<h3>Mesures</h3>
-    <div class="mt-list">${ms.length ? ms.map((i) => `<button type="button" class="mt-row${i.id === MT.sel ? " on" : ""}" data-mt-sel="${i.id}"><i style="background:${MT_CATS[i.c].c}"></i><span>${esc(i.label || MT_CATS[i.c].s)}${MT.np > 1 ? `<small>p. ${i.p}</small>` : ""}</span><b>${val(i)}</b></button>`).join("") : `<p class="mt-empty">Aucune mesure. Choisissez un outil à gauche.</p>`}</div>
+  side.innerHTML = `${dr.length ? `<h3>Plan dessiné</h3><div class="mt-list">${dr.map((i) => `<button type="button" class="mt-row${i.id === MT.sel ? " on" : ""}" data-mt-sel="${i.id}"><i style="background:${i.k === "room" ? i.col || MT_ROOMCOL[0] : "#27303f"}"></i><span>${esc(i.label || (i.k === "room" ? "Pièce" : "Mur"))}</span><b>${drVal(i)}</b></button>`).join("")}</div>` : ""}<h3>Mesures</h3>
+    <div class="mt-list">${ms.length ? ms.map((i) => `<button type="button" class="mt-row${i.id === MT.sel ? " on" : ""}" data-mt-sel="${i.id}"><i style="background:${MT_CATS[i.c].c}"></i><span>${esc(i.label || MT_CATS[i.c].s)}${MT.np > 1 ? `<small>p. ${i.p}</small>` : ""}</span><b>${val(i)}</b></button>`).join("") : `<p class="mt-empty">Aucune mesure. Dessinez ou choisissez un outil à gauche.</p>`}</div>
     ${an.length ? `<h3>Annotations</h3><div class="mt-list">${an.map((i) => `<button type="button" class="mt-row${i.id === MT.sel ? " on" : ""}" data-mt-sel="${i.id}"><i style="background:#e11d48"></i><span>${({ text: "Texte", note: "Note", arrow: "Flèche", pen: "Crayon" })[i.k]}${i.txt ? " · " + esc(i.txt.slice(0, 22)) : ""}</span></button>`).join("")}</div>` : ""}
     <div class="mt-tot"><span>Surface totale</span><b>${mtFmt(t.surf)} m²</b></div>${det}
-    <h3>Informations du plan</h3><dl class="mt-dl"><dt>Fichier</dt><dd>${esc(MT.plan.nom)}</dd><dt>Page</dt><dd>${MT.page} / ${MT.np}</dd><dt>Taille</dt><dd>${mm(MT.pw)} × ${mm(MT.ph)} mm</dd>
+    <h3>Informations du plan</h3><dl class="mt-dl"><dt>Plan</dt><dd>${esc(MT.plan.nom)}</dd><dt>Origine</dt><dd>${mtData().blank ? "Dessiné dans Pilot" : "Importé"}</dd><dt>Page</dt><dd>${MT.page} / ${MT.np}</dd><dt>Taille</dt><dd>${mm(MT.pw)} × ${mm(MT.ph)} mm</dd>
       <dt>Échelle</dt><dd>${sc ? esc(mtData().pages[MT.page]?.src || "calibrage") : '<b class="mt-warn">non définie</b>'} <button type="button" class="mt-link" data-mt="scale">modifier</button></dd><dt>Modifié</dt><dd>${D(MT.plan.updated_at)}</dd></dl>`;
 }
 function mtField(el) {
@@ -681,6 +925,7 @@ function mtField(el) {
     if (key === "label") sel.label = el.value.trim();
     else if (key === "txt") sel.txt = el.value;
     else if (key === "c") sel.c = el.value;
+    else if (key === "t") sel.t = Number(el.value) || 0.2;
     else { sel.par ||= {}; const n = num(el.value); if (n == null) delete sel.par[key]; else sel.par[key] = n; }
   });
 }
@@ -689,15 +934,15 @@ function mtSum() {
   const t = mtTotals(MT.plan);
   s.innerHTML = `<b class="mt-st">Synthèse des quantités</b>
     <div><small>Surface totale</small><b>${mtFmt(t.surf)} m²</b></div><div><small>Périmètre total</small><b>${mtFmt(t.per)} m</b></div>
-    <div><small>Longueur totale</small><b>${mtFmt(t.len)} m</b></div><div><small>Éléments comptés</small><b>${t.cnt}</b></div>
-    <span class="mt-sp"></span><button class="btn o" data-mt="csv">Export CSV</button><button class="btn o" data-mt="pdf">PDF annoté</button><button class="btn" data-mt="quant">Quantitatif</button>`;
+    <div><small>Longueur totale</small><b>${mtFmt(t.len + (t.mur || 0))} m</b></div><div><small>Éléments comptés</small><b>${t.cnt}</b></div>
+    <span class="mt-sp"></span><button class="btn o" data-mt="csv">Export CSV</button><button class="btn o" data-mt="png">Image PNG</button><button class="btn o" data-mt="pdf">PDF du plan</button><button class="btn" data-mt="quant">Quantitatif</button>`;
 }
 
 /* ----- quantitatif détaillé, exports, devis ----- */
 function mtQuantRows() { return mtQuant(MT.plan); }
 function mtQuantTable(rows, edit) {
   const R = mtReg(MT.plan);
-  if (!rows.length) return `<p class="mt-empty">Aucune quantité pour le moment : mesurez d'abord sur le plan.</p>`;
+  if (!rows.length) return `<p class="mt-empty">Aucune quantité pour le moment : mesurez sur le plan, ou sélectionnez une pièce dessinée et ajoutez-la aux quantités.</p>`;
   return `<div class="tw"><table class="mt-qt"><thead><tr><th>Poste</th><th class="r">Brut</th><th class="r">Déduction</th><th class="r">Pertes</th><th class="r">À prévoir</th><th>Unité</th><th class="r">Prix HT</th><th class="r">Total HT</th></tr></thead><tbody>
     ${rows.map((r) => `<tr><td><b>${esc(r.l)}</b>${r.sans ? `<small class="mt-warn">${r.sans} mesure(s) sans échelle ignorée(s)</small>` : ""}${r.c === "peint_murs" && r.ded ? `<small>Ouvertures déduites (fenêtres, portes)</small>` : ""}</td>
       <td class="r num">${r.c === "plaques" ? "-" : mtFmt(r.brut, MT_CATS[r.c]?.k === "count" ? 0 : 2)}</td><td class="r num">${r.ded ? "− " + mtFmt(r.ded) : "-"}</td>
@@ -739,6 +984,8 @@ function mtCsv() {
   const detail = [[], ["Détail des mesures"], ["Page", "Nom", "Catégorie", "Résultat", "Unité"]];
   const R = mtReg(MT.plan);
   for (const i of MT.plan.data.items.filter((x) => MT_CATS[x.c])) { const q = mtItemQ(i, R, mtScaleOf(MT.plan, i.p)); detail.push([i.p, i.label || "", MT_CATS[i.c].l, q?.val == null ? "échelle manquante" : n(q.val), q?.unit || ""]); }
+  const dr = MT.plan.data.items.filter((x) => x.k === "room" || x.k === "wall");
+  if (dr.length) { detail.push([], ["Plan dessiné"], ["Page", "Nom", "Type", "Surface (m²)", "Périmètre / longueur (m)"]); for (const i of dr) { const k0 = mtScaleOf(MT.plan, i.p); if (k0 == null) continue; detail.push(i.k === "room" ? [i.p, i.label || "", "Pièce", n(mtArea(i.pts) * k0 * k0), n(mtLen(i.pts, true) * k0)] : [i.p, i.label || "", "Mur", "", n(mtLen(i.pts, i.closed) * k0)]); } }
   downloadBlob(`metres-${slug(MT.plan.nom)}.csv`, new Blob([toCsv(head, [...body, ...detail])], { type: "text/csv;charset=utf-8" }));
 }
 async function mtToDevis(api) {
@@ -796,7 +1043,7 @@ async function mtExportPdf() {
 }
 
 /* ---------- Actions ---------- */
-const metresActions = { mtNew: () => mtImportForm(), mtDemo: () => mtDemo() };
+const metresActions = { mtNew: () => mtImportForm(), mtBlank: () => mtNewForm(), mtDemo: () => mtDemo() };
 
 /* ---------- Style de l'éditeur (variables de l'application : thème clair et sombre) ---------- */
 function mtStyle() {
@@ -808,7 +1055,7 @@ function mtStyle() {
 .mt-top h1{font-size:16px;margin:0 4px;font-weight:700}.mt-chip{font-size:12px;background:var(--sunk,#f1f3f6);border-radius:99px;padding:3px 10px;color:var(--mut,#5a6473)}
 .mt-pager{display:flex;align-items:center;gap:4px;margin-left:auto}.mt-save{font-size:12.5px;color:var(--mut,#5a6473);margin-left:auto}.mt-pager:not([hidden])+.mt-save{margin-left:8px}
 .mt-save.ok:before{content:"✓ ";color:#1b7a4b}.mt-save.err{color:#c0392b}
-.mt-body{flex:1;display:grid;grid-template-columns:190px 1fr 290px;min-height:0}
+.mt-body{flex:1;display:grid;grid-template-columns:200px 1fr 290px;min-height:0}
 .mt-tools,.mt-side{overflow:auto;padding:10px;background:var(--panel,#fff)}.mt-tools{border-right:1px solid var(--line,#e0e3e8)}.mt-side{border-left:1px solid var(--line,#e0e3e8)}
 .mt h3{font-size:11px;letter-spacing:.07em;text-transform:uppercase;color:var(--mut,#5a6473);margin:14px 6px 6px;font-weight:700}.mt h3:first-child{margin-top:2px}
 .mt-tb,.mt-cat{display:flex;align-items:center;gap:9px;width:100%;border:0;background:none;color:inherit;font:inherit;font-size:13.5px;padding:8px 10px;border-radius:7px;cursor:pointer;text-align:left}
@@ -827,6 +1074,9 @@ function mtStyle() {
 .mt-f input,.mt-f select,.mt-f textarea,.mt-in{font:inherit;font-size:13px;padding:5px 8px;border:1px solid var(--line,#e0e3e8);border-radius:6px;background:var(--panel,#fff);color:inherit;width:100%;min-width:0}.mt-in{width:74px;text-align:right}
 .mt-warn{color:#b45309}.mt-link{border:0;background:none;color:var(--acc,#1d4d8f);cursor:pointer;font:inherit;font-size:12px;padding:0;text-decoration:underline}
 .mt-sum{display:flex;align-items:center;gap:26px;padding:10px 16px;border-top:1px solid var(--line,#e0e3e8);flex-wrap:wrap}.mt-sum>div small{display:block;color:var(--mut,#5a6473);font-size:11.5px}.mt-sum>div b{font-size:17px;color:var(--acc,#1d4d8f);font-variant-numeric:tabular-nums}.mt-st{font-size:12px;text-transform:uppercase;letter-spacing:.06em}.mt-sp{flex:1}
+.mt-opt{display:grid;grid-template-columns:48px 1fr;align-items:center;gap:6px;font-size:12px;padding:3px 6px}.mt-opt span{color:var(--mut,#5a6473)}.mt-opt select{font:inherit;font-size:12.5px;padding:4px 6px;border:1px solid var(--line,#e0e3e8);border-radius:6px;background:var(--panel,#fff);color:inherit;min-width:0}
+.mt-chk{display:flex;align-items:center;gap:7px;font-size:12.5px;padding:3px 8px;cursor:pointer}.mt-chk input{width:auto}
+.mt-gen-t{margin:4px 0 0;font-size:12px;color:var(--mut,#5a6473)}.mt-gen{display:flex;flex-wrap:wrap;gap:5px}.mt-gen .chip-b{display:inline-flex;align-items:center;gap:5px;font-size:12px}.mt-gen i{width:9px;height:9px;border-radius:2px}
 .mt-qt td{white-space:nowrap}.mt-qt td:first-child{white-space:normal;min-width:200px}.mt-qt small{display:block;color:var(--mut,#5a6473);font-size:11.5px}.mt-reg{margin-bottom:12px}
 .mt-how{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;padding:16px 18px}.mt-how b{display:block}.mt-how span{color:var(--mut,#5a6473);font-size:13px}
 @media(max-width:1000px){.mt{height:auto!important}.mt-body{display:flex;flex-direction:column;flex:none}.mt-tools{display:flex;flex-wrap:wrap;gap:4px;border-right:0;border-bottom:1px solid var(--line,#e0e3e8);overflow:visible;flex:none}.mt-tools h3{width:100%;margin:6px 4px 0}.mt-tb{width:auto}.mt-tb span{display:none}#mtcats{display:flex;flex-wrap:wrap;gap:4px;width:100%}.mt-cat{width:auto}.mt-view{height:62vh;flex:none}.mt-side{border-left:0;border-top:1px solid var(--line,#e0e3e8);overflow:visible;flex:none}.mt-how{grid-template-columns:1fr 1fr}.mt-pager{margin-left:0}}`;

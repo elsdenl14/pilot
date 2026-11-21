@@ -382,7 +382,7 @@ async function jrPdf(j) {
 /* =====================================================================
    3. ASSISTANT IA
    ===================================================================== */
-const AI_SUGG = ["Quels chantiers risquent de perdre de l'argent ?", "Qui me doit de l'argent en ce moment ?", "Quels devis dois-je relancer ?", "Où en est ma trésorerie ?", "Résume la semaine sur mes chantiers"];
+const AI_SUGG = ["Qui me doit de l'argent en ce moment ?", "Rédige une relance polie pour une facture impayée", "Combien de carrelage commander pour 28 m² ?", "Quels chantiers risquent de perdre de l'argent ?"];
 const AI = { open: false, busy: false, msgs: [] };
 try { AI.msgs = JSON.parse(sessionStorage.getItem("pilot-ai") || "[]"); } catch (e) { AI.msgs = []; }
 
@@ -405,8 +405,24 @@ function aiContext() {
     return o;
   });
   if (marges && typeof rkAiNote === "function") ctx.previsions_risques = rkAiNote();
+  ctx.page_actuelle = location.hash || "#/";
+  ctx.clients = db.clients.slice(0, 40).map((c) => ({ nom: c.nom, ville: c.ville || null }));
+  if (ventes) { ctx.devis_recents = db.devis.slice(0, 20).map((d) => ({ numero: d.numero, client: d.client_nom, statut: d.statut, montant_ttc: d.montant_ttc, date: d.date_devis })); ctx.factures_recentes = db.factures.slice(0, 20).map((f) => ({ numero: f.numero, client: f.client_nom, statut: f.statut_affiche || f.statut, montant_ttc: f.montant_ttc, reste: f.reste })); }
   if (db.v17) ctx.journal_recent = db.jr.slice(0, 12).map((j) => ({ chantier: jrChNom(j.chantier_id), jour: j.date_jour, meteo: j.meteo, conditions: j.conditions, equipe: j.effectifs.length, travaux: (j.travaux || "").slice(0, 200), incidents: (j.incidents || "").slice(0, 200) || null }));
   return ctx;
+}
+// Recherche libre par mots dans clients, chantiers, devis et factures
+function aiSearch(question) {
+  const stop = new Set(["quel", "quelle", "quels", "quelles", "pour", "dans", "avec", "sans", "mais", "donc", "est", "sont", "les", "des", "une", "que", "qui", "quoi", "comment", "combien", "peux", "peut", "fais", "donne", "montre", "parle", "moi", "mon", "mes", "sur", "par", "pas", "plus"]);
+  const norm = (x) => String(x || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const words = norm(question).split(/[^a-z0-9-]+/).filter((w) => w.length > 2 && !stop.has(w)), out = [];
+  if (!words.length) return out;
+  const match = (txt) => words.some((w) => norm(txt).includes(w));
+  db.clients.filter((c) => match(`${c.nom} ${c.ville || ""} ${c.email || ""}`)).slice(0, 4).forEach((c) => out.push(`- Client **${c.nom}**${c.ville ? " · " + c.ville : ""}${c.telephone ? " · " + c.telephone : ""}`));
+  db.chantiers.filter((c) => match(`${c.nom} ${c.client_nom || ""} ${c.ville || ""}`)).slice(0, 4).forEach((c) => out.push(`- Chantier **${c.nom}** (${c.client_nom || "sans client"}) · ${c.statut || ""}`));
+  db.devis.filter((d) => match(`${d.numero} ${d.client_nom} ${d.chantier_nom || ""}`)).slice(0, 4).forEach((d) => out.push(`- Devis **${d.numero}** · ${d.client_nom} · ${E(d.montant_ttc)} TTC · ${d.statut}`));
+  db.factures.filter((d) => match(`${d.numero} ${d.client_nom} ${d.chantier_nom || ""}`)).slice(0, 4).forEach((d) => out.push(`- Facture **${d.numero || "brouillon"}** · ${d.client_nom} · ${E(d.montant_ttc)} TTC · ${d.statut_affiche || d.statut}`));
+  return out;
 }
 // Réponses locales simples quand l'assistant IA n'est pas encore activé sur le serveur
 function aiLocal(question) {
@@ -431,13 +447,16 @@ function aiLocal(question) {
     const j = c.journal_recent || [];
     return j.length ? "**Dernières entrées du journal :**\n" + j.slice(0, 6).map((x) => `- ${D(x.jour)} · ${x.chantier} · ${x.equipe} pers. · ${x.travaux || "sans détail"}${x.incidents ? " · ⚠ " + x.incidents : ""}`).join("\n") : "Le journal de chantier est vide.";
   }
-  return "Je sais répondre ici sur : factures impayées, devis à relancer, trésorerie, chantiers à risque, chiffre d'affaires et journal. Pour des questions libres, activez l'assistant IA (voir ASSISTANT_IA.md).";
+  // Question libre sans IA serveur : on cherche dans les données de l'entreprise plutôt que de refuser
+  const hits = aiSearch(question);
+  if (hits.length) return "**Voici ce que je trouve dans vos données :**\n" + hits.join("\n") + "\n\nPour une réponse rédigée, des calculs ou des conseils plus larges, l'assistant complet doit être activé sur le serveur (voir ASSISTANT_IA.md).";
+  return "Je n'ai pas trouvé d'élément correspondant dans vos données, et l'assistant complet (réponses libres, rédaction, calculs, conseils) n'est pas encore activé sur votre serveur : voir ASSISTANT_IA.md. En attendant, je peux résumer vos impayés, devis à relancer, trésorerie, chantiers à risque, chiffre d'affaires ou journal, ou chercher un client, un chantier ou un numéro de document : précisez son nom.";
 }
 async function aiAsk(question) {
   AI.msgs.push({ r: "user", t: question }); AI.busy = true; aiDraw();
   let answer, note = "";
   try {
-    const { data, error } = await sb.functions.invoke("assistant-ia", { body: { messages: AI.msgs.slice(-12).map((m) => ({ role: m.r === "user" ? "user" : "assistant", content: m.t })), context: aiContext() } });
+    const { data, error } = await sb.functions.invoke("assistant-ia", { body: { messages: AI.msgs.slice(-24).map((m) => ({ role: m.r === "user" ? "user" : "assistant", content: m.t })), context: aiContext() } });
     if (error) throw error;
     if (!data?.answer) throw new Error(data?.error || "Réponse vide");
     answer = data.answer;
@@ -461,7 +480,7 @@ function aiDraw() {
   if (!p) return;
   const box = $(".aim", p);
   box.innerHTML = (AI.msgs.length ? AI.msgs.map((m) => `<div class="am ${m.r}">${m.r === "ai" ? aiFmt(m.t) : esc(m.t)}${m.n ? `<small>${esc(m.n)}</small>` : ""}</div>`).join("")
-    : `<div class="am ai"><p>Bonjour ! Posez-moi une question sur vos chantiers, factures, devis ou trésorerie.</p></div><div class="asg">${AI_SUGG.map((s) => `<button type="button" data-act="aiSug" data-arg="${esc(s)}">${esc(s)}</button>`).join("")}</div>`)
+    : `<div class="am ai"><p>Bonjour ! Posez-moi <b>n'importe quelle question</b> : vos chantiers, factures et devis, mais aussi un calcul de quantités, un message à un client, un conseil de métier ou comment utiliser Pilot. Écrivez comme vous parlez.</p></div><div class="asg">${AI_SUGG.map((s) => `<button type="button" data-act="aiSug" data-arg="${esc(s)}">${esc(s)}</button>`).join("")}</div>`)
     + (AI.busy ? `<div class="am ai"><span class="dots"><i></i><i></i><i></i></span></div>` : "");
   box.scrollTop = box.scrollHeight;
   p.hidden = !AI.open; $("#aifab").setAttribute("aria-expanded", String(AI.open));
@@ -470,8 +489,8 @@ function aiMount() {
   if ($("#aifab") || !uid) return;
   document.body.insertAdjacentHTML("beforeend", `<button id="aifab" class="aifab" aria-label="Assistant IA" aria-expanded="false" title="Poser une question à l'assistant">${svg(ic.spark)}<span>Assistant</span></button>
     <section id="aip" class="aip" hidden aria-label="Assistant IA"><header><b>${svg(ic.spark)} Assistant Pilot</b><span><button type="button" class="ib" data-act="aiClear" title="Nouvelle conversation" aria-label="Nouvelle conversation">${svg("M4 4v6h6 M20 20v-6h-6 M5 15a8 8 0 0013 3 M19 9A8 8 0 006 6")}</button><button type="button" class="ib" data-act="aiToggle" aria-label="Fermer">${svg(ic.x)}</button></span></header>
-      <div class="aim"></div><form class="aif"><textarea rows="1" placeholder="Ex : quel chantier est le moins rentable ?" aria-label="Votre question"></textarea><button class="btn" aria-label="Envoyer">${svg(ic.send)}</button></form>
-      <p class="aid">L'assistant lit un résumé de vos données et peut se tromper : vérifiez les chiffres importants.</p></section>`);
+      <div class="aim"></div><form class="aif"><textarea rows="1" placeholder="Posez votre question librement…" aria-label="Votre question"></textarea><button class="btn" aria-label="Envoyer">${svg(ic.send)}</button></form>
+      <p class="aid">L'assistant lit un résumé de vos données et peut se tromper : vérifiez les chiffres importants. <button type="button" class="lk" data-act="aiSupport">Contacter le support</button></p></section>`);
   $("#aifab").onclick = () => { AI.open = !AI.open; aiDraw(); if (AI.open) $("#aip textarea").focus(); };
   const f = $("#aip form"), ta = $("textarea", f);
   f.onsubmit = (e) => { e.preventDefault(); const t = ta.value.trim(); if (!t || AI.busy) return; ta.value = ""; ta.style.height = ""; aiAsk(t); };
@@ -490,4 +509,5 @@ const chProActions = {
   aiToggle: () => { AI.open = false; aiDraw(); },
   aiClear: () => { AI.msgs = []; try { sessionStorage.removeItem("pilot-ai"); } catch (e) {} aiDraw(); },
   aiSug: (id, arg) => aiAsk(arg),
+  aiSupport: () => { AI.open = false; aiDraw(); go("support"); },
 };
