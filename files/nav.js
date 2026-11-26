@@ -22,51 +22,89 @@ Object.assign(ic, {
   d_admin: "M4 7h10 M18 7h2 M4 17h2 M10 17h10 M14 5v4 M6 15v4",
 });
 
-/* [clé de page, libellé, mots-clés de recherche] */
+/* [clé de page, libellé, mots-clés de recherche, (1 = onglet seulement : visible dans la barre de sous-pages et la recherche, pas dans le menu latéral)] */
 const DOMAINS = [
-  { id: "accueil", label: "Accueil", icon: "home", items: [["home", "Tableau de bord", "accueil"]] },
-  { id: "ventes", label: "Ventes", icon: "d_ventes", items: [
-    ["clients", "Clients", "contacts"], ["devis", "Devis", "propositions"], ["factures", "Factures", "facturation situations avoirs acomptes"],
-    ["efacture", "Facture électronique", "chorus factur-x"], ["marches", "Marchés et analyses", "appels d'offres études de prix chiffrage"],
-    ["contrats", "Contrats d'entretien", "maintenance renouvellement visites récurrent"], ["ouvrages", "Bibliothèque d'ouvrages", "prix catalogue bordereau"], ["liens", "Liens partagés", "suivi consultation"], ["moe", "Maîtrise d'œuvre", "architecte moe"],
+  { id: "accueil", label: "Accueil", icon: "home", items: [
+    ["home", "Tableau de bord", "accueil"]
+  ] },
+  { id: "commercial", label: "Commercial", icon: "d_ventes", items: [
+    ["clients", "CRM / Clients", "contacts"],
+    ["devis", "Devis et chiffrage", "propositions chiffrage études de prix"],
+    ["ouvrages", "Ouvrages", "prix catalogue bordereau bibliothèque"],
+    ["factures", "Facturation", "facturation situations avoirs acomptes"],
+    ["efacture", "Facture électronique", "chorus factur-x facturation électronique", 1],
+    ["contrats", "Contrats", "maintenance renouvellement visites récurrent"],
+    ["marches", "Marchés et appels d'offres", "appels d'offres études de prix chiffrage"],
+    ["stoffres", "Appels d'offres sous-traitance", "consultation marchés", 1],
+    ["moe", "Maîtrise d'œuvre", "architecte moe"]
   ] },
   { id: "chantiers", label: "Chantiers", icon: "d_chantiers", items: [
-    ["chantiers", "Chantiers", "projets"], ["interventions", "Bons d'intervention", "dépannage sav technicien photos signature"], ["livraisons", "Bons de livraison", "livrer matériel réception reliquat"], ["metres", "Plans", "plan dessiner créer dessin pdf mesure surface peinture carrelage placo béton quantitatif toisé métré murs pièces"], ["carte", "Carte des chantiers", "plan localisation gps adresse avancement"], ["journal", "Journal de chantier", "carnet de bord météo photos rapport quotidien"], ["planning", "Planning", "calendrier"], ["temps", "Temps passés", "heures"],
-    ["pv", "PV de réception", "réception réserves"], ["notes", "Notes", "carnet"],
+    ["chantiers", "Projets", "projets"],
+    ["planning", "Planning", "calendrier"],
+    ["journal", "Journal de chantier", "carnet de bord météo photos rapport quotidien"],
+    ["metres", "Plans et métrés", "plan dessiner créer dessin pdf mesure surface peinture carrelage placo béton quantitatif toisé métré murs pièces plans"],
+    ["interventions", "Interventions et SAV", "dépannage sav technicien photos signature"],
+    ["pv", "Réception", "réception réserves"],
+    ["rapports", "Photos", "intervention rapports et photos"],
+    ["carte", "Carte", "plan localisation gps adresse avancement"],
+    ["notes", "Notes", "carnet fiches chantier", 1]
   ] },
-  { id: "achats", label: "Achats", icon: "achats", items: [
-    ["comparateur", "Comparateur fournisseurs", "demande de prix devis fournisseurs meilleur prix délai"], ["achats", "Achats et commandes", "bons de commande bc"], ["fournisseurs", "Fournisseurs", ""], ["depenses", "Dépenses", "frais"],
-    ["rapprochement", "Rapprochement", "livraison facture fournisseur"], ["soustraitants", "Sous-traitants", ""],
-    ["stdossiers", "Dossiers sous-traitance", "contrats"], ["stsituations", "Situations sous-traitants", "paiement direct"], ["stoffres", "Appels d'offres sous-traitance", "consultation"],
+  { id: "rh", label: "Ressources humaines", icon: "d_equipes", items: [
+    ["equipes", "Salariés et équipes", "personnel"],
+    ["pointages", "Pointages et absences", "heures sup absences"],
+    ["affectations", "Affectations", "planning équipes conflits"],
+    ["temps", "Temps passés", "heures"]
   ] },
-  { id: "equipes", label: "Équipes", icon: "d_equipes", items: [
-    ["equipes", "Salariés et équipes", "personnel"], ["pointages", "Pointages et paie", "heures sup absences"], ["affectations", "Affectations", "planning équipes conflits"], ["rapports", "Rapports et photos", "intervention"],
-  ] },
-  { id: "stocks", label: "Stocks et matériel", icon: "d_stocks", items: [
-    ["stocks", "Stocks", "dépôts véhicules inventaires"], ["materiel", "Matériel", "engins outillage"], ["dispo", "Disponibilité matériel", "réservation"],
+  { id: "achats", label: "Achats et logistique", icon: "achats", items: [
+    ["fournisseurs", "Fournisseurs et partenaires", "partenaires"],
+    ["achats", "Commandes", "bons de commande bc achats bons de commande approvisionnement"],
+    ["comparateur", "Comparateur fournisseurs", "demande de prix devis fournisseurs meilleur prix délai"],
+    ["soustraitants", "Sous-traitants", "gestion de la sous-traitance"],
+    ["stdossiers", "Dossiers sous-traitance", "contrats gestion de la sous-traitance", 1],
+    ["stsituations", "Situations sous-traitants", "paiement direct gestion de la sous-traitance", 1],
+    ["stocks", "Stocks", "dépôts véhicules inventaires parc et stocks"],
+    ["materiel", "Matériel", "engins outillage parc"],
+    ["dispo", "Disponibilité matériel", "réservation parc", 1],
+    ["livraisons", "Livraisons", "livrer matériel réception reliquat bons de livraison"]
   ] },
   { id: "finances", label: "Finances", icon: "d_finances", items: [
-    ["paiements", "Paiements", "encaissements banque"], ["tresorerie", "Trésorerie prévue", "prévisionnel"], ["compta", "Comptabilité", "export fec tva"],
+    ["tresorerie", "Trésorerie", "prévisionnel trésorerie prévue"],
+    ["paiements", "Paiements", "encaissements banque"],
+    ["depenses", "Dépenses", "frais"],
+    ["compta", "Comptabilité", "export fec tva"],
+    ["rapprochement", "Rapprochements", "livraison facture fournisseur rapprochement"]
   ] },
   { id: "pilotage", label: "Pilotage", icon: "d_pilotage", items: [
-    ["consolide", "Vue consolidée", "sociétés entreprises groupe"], ["tbchantiers", "Tableau de bord chantiers", "budget marge heures alertes rentabilité"], ["risques", "Risques et prévisions", "dépassement budget retard marge finale déficit dépenses anormales heures supplémentaires prévision"], ["analyses", "Analyses", "statistiques"], ["rentabilite", "Rentabilité", "marges"], ["objectifs", "Objectifs", "budget"],
+    ["rentabilite", "Rentabilité", "marges"],
+    ["tbchantiers", "Tableau de bord chantiers", "budget marge heures alertes rentabilité"],
+    ["analyses", "Analyses", "statistiques"],
+    ["risques", "Risques et prévisions", "dépassement budget retard marge finale déficit dépenses anormales heures supplémentaires prévision prévisions"],
+    ["consolide", "Vue consolidée", "sociétés entreprises groupe"],
+    ["objectifs", "Objectifs", "budget"]
   ] },
-  { id: "documents", label: "Documents et échanges", icon: "d_documents", items: [
-    ["documents", "Documents", "fichiers pièces"], ["mails", "Messagerie", "emails gmail"],
+  { id: "documents", label: "Documents et communication", icon: "d_documents", items: [
+    ["documents", "Documents", "fichiers pièces centre documentaire"],
+    ["mails", "Messagerie", "emails gmail"],
+    ["liens", "Liens partagés", "suivi consultation"]
   ] },
   { id: "admin", label: "Administration", icon: "d_admin", bottom: true, items: [
-    ["params", "Paramètres", "entreprise réglages"], ["societes", "Sociétés", "multi entreprises dossiers"], ["perso", "Personnalisation", "champs statuts modèles vues"], ["roles", "Sécurité et rôles", "permissions profils rib"], ["support", "Support", "aide contact assistance bug question problème écrire"],
+    ["params", "Paramètres", "entreprise réglages"],
+    ["societes", "Sociétés", "multi entreprises dossiers"],
+    ["perso", "Personnalisation", "champs statuts modèles vues"],
+    ["roles", "Sécurité", "rôles permissions profils rib"],
+    ["support", "Support", "aide contact assistance bug question problème écrire"]
   ] },
 ];
 /* pages qui vivent dans un autre écran : clé → page du menu à mettre en surbrillance */
-const NAV_ALIAS = { bc: "achats" };
+const NAV_ALIAS = { bc: "achats", efacture: "factures", stoffres: "marches", notes: "chantiers", dispo: "materiel", stdossiers: "soustraitants", stsituations: "soustraitants" };
 const navOk = (k) => (typeof permNav === "function" ? permNav(k) : true);
 const navLabel = (k) => { for (const d of DOMAINS) for (const i of d.items) if (i[0] === k) return i[1]; return k; };
 function navDomainOf(page) {
-  const k = NAV_ALIAS[page] || page;
-  return DOMAINS.find((d) => d.items.some((i) => i[0] === k)) || null;
+  return DOMAINS.find((d) => d.items.some((i) => i[0] === page)) || DOMAINS.find((d) => d.items.some((i) => i[0] === NAV_ALIAS[page])) || null;
 }
 const navVisible = (d) => d.items.filter((i) => navOk(i[0]));
+/* entrées du menu latéral : les « onglets seulement » restent dans la barre de sous-pages */
+const navSideItems = (d) => navVisible(d).filter((i) => !i[3]);
 
 /* ---------- Menu latéral ---------- */
 const navOpenGet = () => { try { return JSON.parse(localStorage.getItem("pilot-nav-open") || "null"); } catch (e) { return null; } };
@@ -76,7 +114,7 @@ function navSideHtml() {
   if (!NAV_OPEN) NAV_OPEN = navOpenGet() || [];
   const cur = navDomainOf(parseHash().name);
   const one = (d) => {
-    const its = navVisible(d);
+    const its = navSideItems(d);
     if (!its.length) return "";
     if (its.length === 1 && !d.bottom) {
       const [k, l] = its[0];
@@ -119,7 +157,7 @@ function navHeaderClick(h) {
 function navSubbar(page) {
   const d = navDomainOf(page);
   if (!d || d.id === "accueil") return "";
-  const its = navVisible(d), key = NAV_ALIAS[page] || page;
+  const its = navVisible(d), key = its.some((i) => i[0] === page) ? page : NAV_ALIAS[page] || page;
   if (its.length < 2) return "";
   return `<nav class="dsub" aria-label="${esc(d.label)}"><span class="dsl">${esc(d.label)}</span>${its.map(([k, l]) => `<button class="dst" data-go="${k}" aria-current="${k === key ? "page" : "false"}">${esc(l)}</button>`).join("")}</nav>`;
 }
@@ -174,10 +212,10 @@ function navSearchClose() { $("#cmdk")?.remove(); }
 
 /* ---------- Menu « Nouveau » ---------- */
 const NAV_NEW = [
-  ["Ventes", [["Devis", "devisNew", "devis"], ["Facture", "factureNew", "factures"], ["Client", "clientNew", "clients"], ["Contrat d'entretien", "ctNew", "contrats"], ["Bon d'intervention", "ivNew", "interventions"]]],
+  ["Commercial", [["Devis", "devisNew", "devis"], ["Facture", "factureNew", "factures"], ["Client", "clientNew", "clients"], ["Contrat d'entretien", "ctNew", "contrats"], ["Bon d'intervention", "ivNew", "interventions"]]],
   ["Chantiers", [["Chantier", "chantierNew", "chantiers"], ["Note", "ntNew", "notes"]]],
   ["Achats", [["Demande de prix", "dpNew", "comparateur"], ["Bon de livraison", "blNew", "livraisons"], ["Bon de commande", "bcNew", "achats"], ["Dépense", "depNew", "depenses"], ["Fournisseur", "fournisseurNew", "fournisseurs"]]],
-  ["Équipes", [["Salarié", "eqSalNew", "equipes"], ["Pointage", "ptNew", "pointages"]]],
+  ["Ressources humaines", [["Salarié", "eqSalNew", "equipes"], ["Pointage", "ptNew", "pointages"]]],
 ];
 function navNewHtml() {
   const g = NAV_NEW.map(([t, l]) => [t, l.filter((x) => navOk(x[2]) && ACT[x[1]])]).filter((x) => x[1].length);
