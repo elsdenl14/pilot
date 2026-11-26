@@ -34,7 +34,7 @@ const DOMAINS = [
     ["factures", "Facturation", "facturation situations avoirs acomptes"],
     ["efacture", "Facture électronique", "chorus factur-x facturation électronique", 1],
     ["contrats", "Contrats", "maintenance renouvellement visites récurrent"],
-    ["marches", "Marchés et appels d'offres", "appels d'offres études de prix chiffrage"],
+    ["marches", "Marchés et offres", "appels d'offres études de prix chiffrage"],
     ["stoffres", "Appels d'offres sous-traitance", "consultation marchés", 1],
     ["moe", "Maîtrise d'œuvre", "architecte moe", 1]
   ] },
@@ -56,7 +56,7 @@ const DOMAINS = [
     ["temps", "Temps passés", "heures", 1]
   ] },
   { id: "achats", label: "Achats et logistique", icon: "achats", items: [
-    ["fournisseurs", "Fournisseurs et partenaires", "partenaires"],
+    ["fournisseurs", "Fournisseurs", "partenaires"],
     ["achats", "Commandes", "bons de commande bc achats bons de commande approvisionnement comparateur fournisseurs demande de prix"],
     ["comparateur", "Comparateur fournisseurs", "demande de prix devis fournisseurs meilleur prix délai", 1],
     ["soustraitants", "Sous-traitance", "gestion de la sous-traitance dossiers situations sous-traitants"],
@@ -82,8 +82,8 @@ const DOMAINS = [
     ["consolide", "Vue consolidée", "sociétés entreprises groupe", 1],
     ["objectifs", "Objectifs", "budget", 1]
   ] },
-  { id: "documents", label: "Documents et communication", icon: "d_documents", items: [
-    ["documents", "Documents", "fichiers pièces centre documentaire"],
+  { id: "documents", label: "Documents", icon: "d_documents", items: [
+    ["documents", "Centre documentaire", "fichiers pièces centre documentaire"],
     ["mails", "Messagerie", "emails gmail"],
     ["liens", "Liens partagés", "suivi consultation", 1]
   ] },
@@ -123,7 +123,7 @@ function navSideHtml() {
     }
     const open = NAV_OPEN.includes(d.id) || (cur && cur.id === d.id);
     return `<div class="dom" data-dom="${d.id}"><button class="nav dh" data-dh="${d.id}" data-first="${its[0][0]}" aria-expanded="${open}" aria-controls="dg-${d.id}" title="${esc(d.label)}">${svg(ic[d.icon])}<span class="t">${esc(d.label)}</span><i class="chv">${svg(ic.chev)}</i></button>
-      <div class="dg" id="dg-${d.id}" ${open ? "" : "hidden"}>${its.map(([k, l]) => `<button class="nav sub" data-go="${k}" data-nk="${k}" aria-current="false">${svg(ic[k] || ic[d.icon])}<span class="t">${esc(l)}</span></button>`).join("")}</div></div>`;
+      <div class="dg" id="dg-${d.id}" ${open ? "" : "hidden"}>${its.map(([k, l]) => `<button class="nav sub" data-go="${k}" data-nk="${k}" aria-current="false" title="${esc(l)}">${svg(ic[k] || ic[d.icon])}<span class="t">${esc(l)}</span></button>`).join("")}</div></div>`;
   };
   const main = DOMAINS.filter((d) => !d.bottom).map(one).join("");
   const bottom = DOMAINS.filter((d) => d.bottom).map(one).join("");

@@ -1245,3 +1245,7 @@ select.typ-ouvrage { color: var(--acc); border-color: var(--acc); }
 body.sp-resizing { cursor: col-resize; user-select: none; }
 body.sp-resizing iframe, body.sp-resizing canvas { pointer-events: none; }
 @media (max-width: 1099px) { .sheetmd.prev .sheet-wrap { grid-template-columns: minmax(0, 1fr); } .sheetmd.prev .sp-grip { display: none; } .sheet-prev .pvpages { height: 70vh; } }
+
+/* menu latéral : un libellé trop long est tronqué avec « … » au lieu de déborder */
+.nav .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.nav svg { flex: none; }
