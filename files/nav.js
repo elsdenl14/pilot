@@ -29,63 +29,63 @@ const DOMAINS = [
   ] },
   { id: "commercial", label: "Commercial", icon: "d_ventes", items: [
     ["clients", "CRM / Clients", "contacts"],
-    ["devis", "Devis et chiffrage", "propositions chiffrage études de prix"],
-    ["ouvrages", "Ouvrages", "prix catalogue bordereau bibliothèque"],
+    ["devis", "Devis et chiffrage", "propositions chiffrage études de prix ouvrages bibliothèque prix"],
+    ["ouvrages", "Ouvrages", "prix catalogue bordereau bibliothèque", 1],
     ["factures", "Facturation", "facturation situations avoirs acomptes"],
     ["efacture", "Facture électronique", "chorus factur-x facturation électronique", 1],
     ["contrats", "Contrats", "maintenance renouvellement visites récurrent"],
     ["marches", "Marchés et appels d'offres", "appels d'offres études de prix chiffrage"],
     ["stoffres", "Appels d'offres sous-traitance", "consultation marchés", 1],
-    ["moe", "Maîtrise d'œuvre", "architecte moe"]
+    ["moe", "Maîtrise d'œuvre", "architecte moe", 1]
   ] },
   { id: "chantiers", label: "Chantiers", icon: "d_chantiers", items: [
     ["chantiers", "Projets", "projets"],
-    ["planning", "Planning", "calendrier"],
+    ["planning", "Planning chantiers", "calendrier planning des chantiers"],
     ["journal", "Journal de chantier", "carnet de bord météo photos rapport quotidien"],
     ["metres", "Plans et métrés", "plan dessiner créer dessin pdf mesure surface peinture carrelage placo béton quantitatif toisé métré murs pièces plans"],
     ["interventions", "Interventions et SAV", "dépannage sav technicien photos signature"],
     ["pv", "Réception", "réception réserves"],
-    ["rapports", "Photos", "intervention rapports et photos"],
-    ["carte", "Carte", "plan localisation gps adresse avancement"],
+    ["rapports", "Photos", "intervention rapports et photos", 1],
+    ["carte", "Carte", "plan localisation gps adresse avancement", 1],
     ["notes", "Notes", "carnet fiches chantier", 1]
   ] },
   { id: "rh", label: "Ressources humaines", icon: "d_equipes", items: [
     ["equipes", "Salariés et équipes", "personnel"],
-    ["pointages", "Pointages et absences", "heures sup absences"],
-    ["affectations", "Affectations", "planning équipes conflits"],
-    ["temps", "Temps passés", "heures"]
+    ["pointages", "Planning et pointages", "heures sup absences planning des salariés affectations temps passés absences heures"],
+    ["affectations", "Affectations (planning salariés)", "planning équipes conflits", 1],
+    ["temps", "Temps passés", "heures", 1]
   ] },
   { id: "achats", label: "Achats et logistique", icon: "achats", items: [
     ["fournisseurs", "Fournisseurs et partenaires", "partenaires"],
-    ["achats", "Commandes", "bons de commande bc achats bons de commande approvisionnement"],
-    ["comparateur", "Comparateur fournisseurs", "demande de prix devis fournisseurs meilleur prix délai"],
-    ["soustraitants", "Sous-traitants", "gestion de la sous-traitance"],
+    ["achats", "Commandes", "bons de commande bc achats bons de commande approvisionnement comparateur fournisseurs demande de prix"],
+    ["comparateur", "Comparateur fournisseurs", "demande de prix devis fournisseurs meilleur prix délai", 1],
+    ["soustraitants", "Sous-traitance", "gestion de la sous-traitance dossiers situations sous-traitants"],
     ["stdossiers", "Dossiers sous-traitance", "contrats gestion de la sous-traitance", 1],
     ["stsituations", "Situations sous-traitants", "paiement direct gestion de la sous-traitance", 1],
     ["stocks", "Stocks", "dépôts véhicules inventaires parc et stocks"],
-    ["materiel", "Matériel", "engins outillage parc"],
+    ["materiel", "Matériel", "engins outillage parc disponibilité réservation"],
     ["dispo", "Disponibilité matériel", "réservation parc", 1],
     ["livraisons", "Livraisons", "livrer matériel réception reliquat bons de livraison"]
   ] },
   { id: "finances", label: "Finances", icon: "d_finances", items: [
-    ["tresorerie", "Trésorerie", "prévisionnel trésorerie prévue"],
-    ["paiements", "Paiements", "encaissements banque"],
-    ["depenses", "Dépenses", "frais"],
+    ["tresorerie", "Trésorerie", "prévisionnel trésorerie prévue paiements rapprochement encaissements dépenses"],
+    ["paiements", "Paiements", "encaissements banque", 1],
+    ["depenses", "Dépenses", "frais", 1],
     ["compta", "Comptabilité", "export fec tva"],
-    ["rapprochement", "Rapprochements", "livraison facture fournisseur rapprochement"]
+    ["rapprochement", "Rapprochements", "livraison facture fournisseur rapprochement", 1]
   ] },
   { id: "pilotage", label: "Pilotage", icon: "d_pilotage", items: [
-    ["rentabilite", "Rentabilité", "marges"],
+    ["rentabilite", "Rentabilité et analyses", "marges analyses risques prévisions objectifs vue consolidée"],
     ["tbchantiers", "Tableau de bord chantiers", "budget marge heures alertes rentabilité"],
-    ["analyses", "Analyses", "statistiques"],
-    ["risques", "Risques et prévisions", "dépassement budget retard marge finale déficit dépenses anormales heures supplémentaires prévision prévisions"],
-    ["consolide", "Vue consolidée", "sociétés entreprises groupe"],
-    ["objectifs", "Objectifs", "budget"]
+    ["analyses", "Analyses", "statistiques", 1],
+    ["risques", "Risques et prévisions", "dépassement budget retard marge finale déficit dépenses anormales heures supplémentaires prévision prévisions", 1],
+    ["consolide", "Vue consolidée", "sociétés entreprises groupe", 1],
+    ["objectifs", "Objectifs", "budget", 1]
   ] },
   { id: "documents", label: "Documents et communication", icon: "d_documents", items: [
     ["documents", "Documents", "fichiers pièces centre documentaire"],
     ["mails", "Messagerie", "emails gmail"],
-    ["liens", "Liens partagés", "suivi consultation"]
+    ["liens", "Liens partagés", "suivi consultation", 1]
   ] },
   { id: "admin", label: "Administration", icon: "d_admin", bottom: true, items: [
     ["params", "Paramètres", "entreprise réglages"],
@@ -96,7 +96,7 @@ const DOMAINS = [
   ] },
 ];
 /* pages qui vivent dans un autre écran : clé → page du menu à mettre en surbrillance */
-const NAV_ALIAS = { bc: "achats", efacture: "factures", stoffres: "marches", notes: "chantiers", dispo: "materiel", stdossiers: "soustraitants", stsituations: "soustraitants" };
+const NAV_ALIAS = { ouvrages: "devis", moe: "devis", carte: "chantiers", rapports: "chantiers", affectations: "pointages", temps: "pointages", comparateur: "achats", paiements: "tresorerie", rapprochement: "tresorerie", depenses: "tresorerie", analyses: "rentabilite", risques: "rentabilite", objectifs: "rentabilite", consolide: "rentabilite", liens: "documents", bc: "achats", efacture: "factures", stoffres: "marches", notes: "chantiers", dispo: "materiel", stdossiers: "soustraitants", stsituations: "soustraitants" };
 const navOk = (k) => (typeof permNav === "function" ? permNav(k) : true);
 const navLabel = (k) => { for (const d of DOMAINS) for (const i of d.items) if (i[0] === k) return i[1]; return k; };
 function navDomainOf(page) {
@@ -104,7 +104,7 @@ function navDomainOf(page) {
 }
 const navVisible = (d) => d.items.filter((i) => navOk(i[0]));
 /* entrées du menu latéral : les « onglets seulement » restent dans la barre de sous-pages */
-const navSideItems = (d) => navVisible(d).filter((i) => !i[3]);
+const navSideItems = (d) => navVisible(d).filter((i) => !i[3] || !navOk(NAV_ALIAS[i[0]] || "")); // un onglet dont la page parente est interdite au profil est promu dans le menu
 
 /* ---------- Menu latéral ---------- */
 const navOpenGet = () => { try { return JSON.parse(localStorage.getItem("pilot-nav-open") || "null"); } catch (e) { return null; } };
