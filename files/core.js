@@ -240,6 +240,7 @@ async function refresh() {
 // Tâches de fond après chargement : archivage des devis signés, synchronisation bancaire
 function afterLoadV7() {
   setTimeout(() => {
+    try { if (typeof autoStart === "function") autoStart(); } catch (e) { console.warn(e); }
     try { if (typeof sigAutoArchive === "function") sigAutoArchive(); } catch (e) { console.warn(e); }
     try { if (typeof cxAutoSync === "function") cxAutoSync(); } catch (e) { console.warn(e); }
     try { if (typeof pvAutoArchive === "function") pvAutoArchive(); } catch (e) { console.warn(e); }

@@ -89,6 +89,7 @@ const DOMAINS = [
   ] },
   { id: "admin", label: "Administration", icon: "d_admin", bottom: true, items: [
     ["params", "Paramètres", "entreprise réglages"],
+    ["automatisations", "Automatisations", "règles notifications relances rappels tâches journal activité"],
     ["societes", "Sociétés", "multi entreprises dossiers"],
     ["perso", "Personnalisation", "champs statuts modèles vues"],
     ["roles", "Sécurité", "rôles permissions profils rib"],
@@ -164,51 +165,7 @@ function navSubbar(page) {
 
 /* ---------- Recherche rapide (Ctrl+K) ---------- */
 const nrm = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
-function navIndex() {
-  const out = [];
-  DOMAINS.forEach((d) => d.items.forEach(([k, l, kw]) => { if (navOk(k)) out.push({ g: "Pages", l, s: d.label, go: k, ico: ic[k] || ic[d.icon], k: nrm(l + " " + d.label + " " + kw) }); }));
-  const ent = (g, arr, f, goFn, ico) => (arr || []).slice(0, 400).forEach((x) => { const [l, s] = f(x); out.push({ g, l, s, go: goFn(x), ico: ic[ico], k: nrm(l + " " + s) }); });
-  if (navOk("clients")) ent("Clients", db.clients, (c) => [c.nom || "Client", c.email || c.ville || ""], (c) => `clients/${c.id}`, "clients");
-  ent("Chantiers", db.chantiers, (c) => [c.nom || "Chantier", c.client_nom || ""], (c) => `chantiers/${c.id}`, "chantiers");
-  if (navOk("devis")) ent("Devis", db.devis, (d) => [`${d.numero || "Brouillon"} · ${d.client_nom || ""}`, d.objet || d.statut || ""], (d) => `devis/${d.id}`, "devis");
-  if (navOk("factures")) ent("Factures", db.factures, (f) => [`${f.numero || "Brouillon"} · ${f.client_nom || ""}`, f.statut || ""], (f) => `factures/${f.id}`, "factures");
-  if (navOk("fournisseurs")) ent("Fournisseurs", db.fournisseurs, (f) => [f.nom || "Fournisseur", f.email || ""], (f) => `fournisseurs/${f.id}`, "fournisseurs");
-  return out;
-}
-const NAVQ = { items: [], sel: 0 };
-function navSearchOpen() {
-  if ($("#cmdk")) return navSearchClose();
-  const el = document.createElement("div");
-  el.id = "cmdk"; el.className = "cmdk";
-  el.innerHTML = `<div class="cmd-box" role="dialog" aria-modal="true" aria-label="Aller à"><div class="cmd-in">${svg(ic.search)}<input id="cmdq" type="text" autocomplete="off" placeholder="Aller à une page, un client, un devis, une facture…" aria-label="Rechercher"><kbd>Échap</kbd></div><div class="cmd-l" id="cmdl" role="listbox"></div><div class="cmd-f">↑ ↓ pour choisir · Entrée pour ouvrir</div></div>`;
-  document.body.appendChild(el);
-  el.addEventListener("mousedown", (e) => { if (e.target === el) navSearchClose(); });
-  const inp = $("#cmdq");
-  NAVQ.all = navIndex();
-  const draw = () => {
-    const t = nrm(inp.value).trim().split(/\s+/).filter(Boolean);
-    let l = NAVQ.all.filter((x) => t.every((w) => x.k.includes(w)));
-    if (!t.length) l = l.filter((x) => x.g === "Pages");
-    NAVQ.items = l.slice(0, 40); NAVQ.sel = 0;
-    let last = "";
-    $("#cmdl").innerHTML = NAVQ.items.length ? NAVQ.items.map((x, i) => {
-      const h = x.g !== last ? `<div class="cmd-g">${esc(x.g)}</div>` : ""; last = x.g;
-      return `${h}<button class="cmd-i" role="option" data-ci="${i}" aria-selected="${i === 0}">${svg(x.ico || ic.file)}<span><b>${esc(x.l)}</b>${x.s ? `<small>${esc(x.s)}</small>` : ""}</span></button>`;
-    }).join("") : `<p class="cmd-e">Aucun résultat.</p>`;
-  };
-  const pick = (i) => { const x = NAVQ.items[i]; if (!x) return; navSearchClose(); go(x.go); };
-  const mark = () => $$("#cmdl .cmd-i").forEach((b, i) => { b.setAttribute("aria-selected", String(i === NAVQ.sel)); if (i === NAVQ.sel) b.scrollIntoView({ block: "nearest" }); });
-  inp.addEventListener("input", draw);
-  inp.addEventListener("keydown", (e) => {
-    if (e.key === "ArrowDown") { e.preventDefault(); NAVQ.sel = Math.min(NAVQ.items.length - 1, NAVQ.sel + 1); mark(); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); NAVQ.sel = Math.max(0, NAVQ.sel - 1); mark(); }
-    else if (e.key === "Enter") { e.preventDefault(); pick(NAVQ.sel); }
-    else if (e.key === "Escape") { e.preventDefault(); navSearchClose(); }
-  });
-  $("#cmdl").addEventListener("click", (e) => { const b = e.target.closest("[data-ci]"); if (b) pick(+b.dataset.ci); });
-  draw(); inp.focus();
-}
-function navSearchClose() { $("#cmdk")?.remove(); }
+/* La recherche globale (palette Ctrl+K) est dans views-recherche.js */
 
 /* ---------- Menu « Nouveau » ---------- */
 const NAV_NEW = [

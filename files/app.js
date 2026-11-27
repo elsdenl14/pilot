@@ -117,6 +117,7 @@ const ACT = {
   ...(typeof legalActions !== "undefined" ? legalActions : {}),
   ...(typeof conformiteActions !== "undefined" ? conformiteActions : {}),
   ...(typeof mailActions !== "undefined" ? mailActions : {}),
+  ...(typeof automationActions !== "undefined" ? automationActions : {}),
   ...(typeof noteActions !== "undefined" ? noteActions : {}),
   ...(typeof pvActions !== "undefined" ? pvActions : {}),
   ...(typeof catalogueActions !== "undefined" ? catalogueActions : {}),

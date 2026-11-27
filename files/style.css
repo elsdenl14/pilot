@@ -1249,3 +1249,60 @@ body.sp-resizing iframe, body.sp-resizing canvas { pointer-events: none; }
 /* menu latéral : un libellé trop long est tronqué avec « … » au lieu de déborder */
 .nav .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .nav svg { flex: none; }
+
+/* ===== v26 : centre d'automatisations ===== */
+.au-flt { display: flex; gap: 10px 16px; flex-wrap: wrap; align-items: center; margin: 4px 0 12px; }
+.chip-b.on { background: var(--accb); border-color: var(--acc); color: var(--acc); font-weight: 600; }
+.au-list { display: grid; gap: 12px; }
+.au-r { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; display: grid; gap: 10px; }
+.au-r.on { border-color: var(--acc); }
+.au-h { display: flex; justify-content: space-between; gap: 14px; align-items: flex-start; }
+.au-h h3 { margin: 0 0 2px; font-size: 15px; }
+.au-h p { margin: 0; color: var(--mut); font-size: 13.5px; }
+.au-sw { flex: none; width: 42px; height: 24px; border-radius: 999px; border: 0; background: var(--faint); position: relative; cursor: pointer; padding: 0; }
+.au-sw i { position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; transition: transform .15s; }
+.au-sw[aria-checked="true"] { background: var(--acc); }
+.au-sw[aria-checked="true"] i { transform: translateX(18px); }
+.au-q { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; font-size: 13px; }
+.au-q dt { color: var(--acc); font-weight: 700; }
+.au-q dd { margin: 0; color: var(--tx); }
+.au-f { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 12.5px; }
+.au-b { margin-left: auto; display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.au-p { display: grid; }
+.au-pr { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--line2); flex-wrap: wrap; }
+.au-pr:first-child { border-top: 0; }
+.au-pr small { display: block; color: var(--mut); }
+.au-t { margin: 0; padding-left: 18px; display: grid; gap: 8px; }
+.au-t small { display: block; color: var(--mut); }
+@media (max-width: 760px) { .au-h { flex-direction: row; } .au-b { margin-left: 0; } }
+
+/* ===== v26 : recherche globale ===== */
+.cmd-box.gs { width: min(780px, 100%); max-height: calc(100vh - 80px); display: flex; flex-direction: column; }
+.cmd-box.gs .cmd-l { flex: 1; min-height: 120px; max-height: none; }
+.gs-f { padding: 8px 12px 6px; border-bottom: 1px solid var(--line2); display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
+.gs-f:empty { display: none; }
+.gs-cats { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; scrollbar-width: thin; }
+.gs-cats .chip-b { white-space: nowrap; flex: none; }
+.gs-cats small { opacity: .7; }
+.gs-sel { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.gs-sel select { font: inherit; font-size: 13px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--tx); max-width: 170px; }
+.cmd-g small { font-weight: 500; opacity: .7; margin-left: 4px; }
+.gs-clr { float: right; border: 0; background: none; color: var(--acc); font: inherit; font-size: 12px; cursor: pointer; }
+.gs-rec { display: flex; gap: 6px; flex-wrap: wrap; padding: 2px 10px 6px; }
+.gs-more { display: block; width: 100%; border: 0; background: none; color: var(--acc); font: inherit; font-size: 13px; text-align: left; padding: 6px 12px 8px 40px; cursor: pointer; }
+.gs-more:hover { text-decoration: underline; }
+.cmd-i mark { background: var(--accb); color: var(--acc); border-radius: 2px; padding: 0 1px; font-weight: 700; }
+.cmd-i small .chip { font-size: 11px; padding: 0 6px; vertical-align: 1px; }
+.cmd-i .gs-sn { color: var(--faint); }
+.gs-spin { width: 16px; height: 16px; border: 2px solid var(--line); border-top-color: var(--acc); border-radius: 50%; animation: gsr .7s linear infinite; flex: none; }
+.gs-spin[hidden] { display: none; }
+@keyframes gsr { to { transform: rotate(360deg); } }
+.gs-x { display: none; }
+@media (max-width: 760px) {
+  .cmdk { padding: 0; align-items: stretch; }
+  .cmd-box.gs { width: 100%; max-height: none; height: 100%; border-radius: 0; border: 0; }
+  .gs-x { display: inline-flex; }
+  .cmd-in input { font-size: 16px; }
+  .gs-sel select { max-width: 46%; }
+}
+.cmd-i span small .chip { display: inline-block; width: auto; }
