@@ -9,6 +9,21 @@ const q = async (p) => {
   if (r.error) throw r.error;
   return r.data;
 };
+// Lecture de TOUTES les lignes : l'API renvoie 1000 lignes au maximum par requête, on lit donc par pages.
+// `build` renvoie la requête (ex. () => sb.from("v_devis").select("*").order("created_at")) ; on ajoute "id" pour un ordre stable.
+const PAGE = 1000;
+async function qAll(build, maxPages = 100) {
+  let all = [];
+  for (let i = 0; i < maxPages; i++) {
+    const rows = await q(build().order("id", { ascending: true }).range(i * PAGE, (i + 1) * PAGE - 1));
+    all = all.concat(rows || []);
+    if (!rows || rows.length < PAGE) return all;
+  }
+  console.warn("qAll : limite de pages atteinte", maxPages * PAGE);
+  return all;
+}
+// true si la fonction SQL n'existe pas encore (migration non lancée)
+const rpcAbsente = (e) => !!e && (e.code === "PGRST202" || e.code === "42883" || /could not find the function|does not exist/i.test(e.message || ""));
 const friendly = (e) => {
   const m = (e && e.message) || String(e);
   if (e && e.code === "23503") return "Action impossible : cet élément est encore utilisé (devis, factures, paiements…).";
@@ -37,15 +52,15 @@ const nz = (o, keys) => keys.forEach((k) => { if (k in o) o[k] = Number(o[k]); }
 
 async function load() {
   const [cl, ch, dv, fa, pa, de, no, pt, dc, ac, en] = await Promise.all([
-    q(sb.from("v_clients_stats").select("*").order("nom")),
-    q(sb.from("v_chantiers").select("*").order("created_at", { ascending: false })),
-    q(sb.from("v_devis").select("*").order("created_at", { ascending: false })),
-    q(sb.from("v_factures").select("*").order("created_at", { ascending: false })),
-    q(sb.from("v_paiements").select("*").order("date_paiement", { ascending: false })),
-    q(sb.from("v_depenses").select("*").order("date_depense", { ascending: false })),
+    qAll(() => sb.from("v_clients_stats").select("*").order("nom")),
+    qAll(() => sb.from("v_chantiers").select("*").order("created_at", { ascending: false })),
+    qAll(() => sb.from("v_devis").select("*").order("created_at", { ascending: false })),
+    qAll(() => sb.from("v_factures").select("*").order("created_at", { ascending: false })),
+    qAll(() => sb.from("v_paiements").select("*").order("date_paiement", { ascending: false })),
+    qAll(() => sb.from("v_depenses").select("*").order("date_depense", { ascending: false })),
     q(sb.from("notifications").select("*").order("created_at", { ascending: false }).limit(60)),
     q(sb.from("partages").select("token,type,doc_id,vu_at,accepte_at,accepte_par,refuse_at,created_at").order("created_at", { ascending: false })),
-    q(sb.from("documents_compta").select("*").order("created_at", { ascending: false })),
+    qAll(() => sb.from("documents_compta").select("*").order("created_at", { ascending: false })),
     q(sb.from("acces_comptable").select("*").order("created_at")),
     q(sb.from("entreprise").select("*").eq("user_id", ownerId || uid).maybeSingle()),
   ]);

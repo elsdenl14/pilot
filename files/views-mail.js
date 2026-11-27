@@ -83,7 +83,10 @@ async function gmHandleReturn() {
   const p = new URLSearchParams(location.search), state = p.get("state") || "";
   if (!state.startsWith("gm:")) return false;
   const code = p.get("code"), err = p.get("error");
+  // contrôle anti-CSRF : le state du retour doit être celui généré par cette session (puis il est consommé)
+  let mine = ""; try { mine = sessionStorage.getItem("pilot-gm") || ""; sessionStorage.removeItem("pilot-gm"); } catch (e) { /* ignoré */ }
   history.replaceState(null, "", location.pathname + "#/params");
+  if (!mine || mine !== state) { toast("Connexion Gmail refusée : la session de connexion ne correspond pas. Recommencez.", "dn"); return true; }
   if (err || !code) { toast("Gmail n'a pas été connecté : " + (err || "autorisation refusée"), "dn"); return true; }
   toast("Connexion à Gmail…");
   try { const r = await gmCall({ action: "callback", code, state }); await load(); toast(`Gmail connecté : ${esc(r.email || "")}.`, "ok"); } catch (e) { toast(friendly(e), "dn"); }
@@ -116,8 +119,8 @@ const mlBytesB64 = (bytes) => { let s = ""; const a = new Uint8Array(bytes); for
 
 async function mlSendRaw(o) {
   const attachments = [];
-  if (o.pdf) attachments.push({ filename: o.pdf.nom, mime: "application/pdf", b64: mlBytesB64(await o.pdf.bytes()) });
-  const r = await gmCall({ action: "send", to: o.to, subject: o.sujet, text: o.corps, attachments, from_name: db.ent.nom || "" });
+  if (o.pdf) attachments.push({ filename: String(o.pdf.nom || "document.pdf").replace(/["\\\r\n\0]/g, "").slice(0, 200), mime: "application/pdf", b64: mlBytesB64(await o.pdf.bytes()) });
+  const r = await gmCall({ action: "send", to: o.to, subject: o.sujet, text: o.corps, attachments, from_name: String(db.ent.nom || "").replace(/[\r\n\0]/g, " ").slice(0, 120) });
   await q(sb.from("mails_envoyes").insert({ direction: "sortant", gmail_id: r.id, thread_id: r.thread_id, de: r.from, a: o.to, sujet: o.sujet, extrait: String(o.corps).slice(0, 200), client_id: o.client_id || null, doc_type: o.doc_type || null, doc_id: o.doc_id || null, lu: true,
     pieces: attachments.map((a) => ({ nom: a.filename, mime: a.mime })) }));
   return r;

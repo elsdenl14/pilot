@@ -168,10 +168,15 @@ const ACT = {
     if (em.length) return toast(`Suppression impossible : ${esc(c.nom)} a ${em.length} facture${em.length > 1 ? "s" : ""} émise${em.length > 1 ? "s" : ""}, à conserver pour la comptabilité. Vous pouvez modifier la fiche.`, "dn");
     const l = [dv.length && `${dv.length} devis`, fa.length && `${fa.length} brouillon${fa.length > 1 ? "s" : ""} de facture`, ch.length && `${ch.length} chantier${ch.length > 1 ? "s" : ""}`].filter(Boolean);
     if (!confirm(`Supprimer « ${c.nom} » ?${l.length ? `\n\nSeront aussi supprimés : ${l.join(", ")}.` : ""}\n\nCette action est définitive.`)) return;
-    for (const f of fa) await q(sb.from("factures").delete().eq("id", f.id));
-    for (const d of dv) await q(sb.from("devis").delete().eq("id", d.id));
-    for (const x of ch) { await q(sb.from("depenses").update({ chantier_id: null }).eq("chantier_id", x.id)); await q(sb.from("chantiers").delete().eq("id", x.id)); }
-    await q(sb.from("clients").delete().eq("id", id));
+    // suppression atomique côté base (tout ou rien) ; ancienne méthode seulement si migration_v27 n'est pas installée
+    const r = await sb.rpc("supprimer_client", { p_id: id });
+    if (r.error && rpcAbsente(r.error)) {
+      toast("Mise à jour de la base (migration_v27) non installée : suppression en mode ancien, non atomique.", "wn");
+      for (const f of fa) await q(sb.from("factures").delete().eq("id", f.id));
+      for (const d of dv) await q(sb.from("devis").delete().eq("id", d.id));
+      for (const x of ch) { await q(sb.from("depenses").update({ chantier_id: null }).eq("chantier_id", x.id)); await q(sb.from("chantiers").delete().eq("id", x.id)); }
+      await q(sb.from("clients").delete().eq("id", id));
+    } else if (r.error) return toast(esc(r.error.message || "Suppression impossible."), "dn");
     toast("Client supprimé.");
     await refresh();
     go("clients");
@@ -185,8 +190,12 @@ const ACT = {
     if (em.length) return toast(`Suppression impossible : ce chantier a ${em.length} facture${em.length > 1 ? "s" : ""} émise${em.length > 1 ? "s" : ""}, à conserver pour la comptabilité. Passez-le plutôt en « Terminé ».`, "dn");
     const n = fa.length + dv.length + dp.length;
     if (!confirm(`Supprimer le chantier « ${c.nom} » ?${n ? `\n\nLes ${n} document${n > 1 ? "s" : ""} et dépense${n > 1 ? "s" : ""} rattaché${n > 1 ? "s" : ""} sont conservés, mais ne seront plus liés à un chantier.` : ""}`)) return;
-    for (const t of ["devis", "factures", "depenses"]) await q(sb.from(t).update({ chantier_id: null }).eq("chantier_id", id));
-    await q(sb.from("chantiers").delete().eq("id", id));
+    const r = await sb.rpc("supprimer_chantier", { p_id: id });
+    if (r.error && rpcAbsente(r.error)) {
+      toast("Mise à jour de la base (migration_v27) non installée : suppression en mode ancien, non atomique.", "wn");
+      for (const t of ["devis", "factures", "depenses"]) await q(sb.from(t).update({ chantier_id: null }).eq("chantier_id", id));
+      await q(sb.from("chantiers").delete().eq("id", id));
+    } else if (r.error) return toast(esc(r.error.message || "Suppression impossible."), "dn");
     toast("Chantier supprimé.");
     await refresh();
     go("chantiers");

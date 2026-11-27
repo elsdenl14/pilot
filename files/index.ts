@@ -1,6 +1,8 @@
 // Fonction Supabase « stripe-webhook » : Stripe l'appelle quand un paiement est confirmé.
 // À déployer SANS vérification JWT : supabase functions deploy stripe-webhook --no-verify-jwt
 // Secrets nécessaires : STRIPE_WEBHOOK_SECRET (whsec_…)
+// Idempotence : chaque évènement Stripe est enregistré dans stripe_events (clé unique) ; chaque écriture est contrôlée ;
+// en cas d'erreur on répond 500 (Stripe réessaie) et les étapes déjà faites ne sont jamais refaites. Voir migration_v27.sql.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const enc = new TextEncoder();
@@ -14,37 +16,102 @@ async function verify(raw: string, header: string, secret: string) {
   return v1.includes(hex);
 }
 
+const r2 = (n: number) => Math.round(n * 100) / 100;
+const resp = (m: string, status = 200) => new Response(m, { status });
+
 Deno.serve(async (req) => {
   const raw = await req.text();
   const ok = await verify(raw, req.headers.get("stripe-signature") || "", Deno.env.get("STRIPE_WEBHOOK_SECRET") || "");
-  if (!ok) return new Response("Signature invalide", { status: 400 });
-  const ev = JSON.parse(raw);
-  if (ev.type !== "checkout.session.completed" && ev.type !== "checkout.session.async_payment_succeeded") return new Response("ignoré", { status: 200 });
-  const s = ev.data.object;
-  if (s.payment_status !== "paid") return new Response("pas encore payé", { status: 200 });
+  if (!ok) return resp("Signature invalide", 400);
+  let ev: any;
+  try { ev = JSON.parse(raw); } catch (_) { return resp("JSON invalide", 400); }
+  if (ev.type !== "checkout.session.completed" && ev.type !== "checkout.session.async_payment_succeeded") return resp("ignoré");
+  const s = ev.data?.object;
+  if (!s || !ev.id) return resp("évènement incomplet", 400);
+  if (s.payment_status !== "paid") return resp("pas encore payé");
 
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
   const ref = "stripe:" + s.id;
-  const { data: dejaP } = await sb.from("paiements").select("id").eq("reference", ref).maybeSingle();
-  if (dejaP) return new Response("déjà enregistré", { status: 200 }); // Stripe peut renvoyer l'évènement
 
-  const fid = s.metadata?.facture_id || s.client_reference_id;
-  const { data: f } = await sb.from("v_factures").select("id,numero,reste,client_id,client_nom").eq("id", fid).maybeSingle();
-  const { data: fo } = await sb.from("factures").select("user_id").eq("id", fid).maybeSingle();
-  if (!f || !fo) return new Response("facture introuvable", { status: 200 });
-
-  const paid = Math.round(Number(s.amount_total)) / 100;
-  const reste = Math.max(0, Math.round(Number(f.reste) * 100) / 100);
-  const appl = Math.min(paid, reste), exc = Math.round((paid - appl) * 100) / 100;
-  const today = new Date().toISOString().slice(0, 10);
-  let payId: string | null = null;
-  if (appl > 0.005) {
-    const { data: pay, error } = await sb.from("paiements").insert({ user_id: fo.user_id, facture_id: f.id, montant: appl, date_paiement: today, mode: "Carte", reference: ref }).select("id").single();
-    if (error) return new Response("erreur : " + error.message, { status: 500 }); // Stripe réessaiera
-    payId = pay.id;
+  // 1) Réservation de l'évènement (clé unique) : un même évènement n'est traité qu'une fois, même reçu deux fois en même temps
+  const ins = await sb.from("stripe_events").insert({ event_id: ev.id, session_id: s.id, type: ev.type, statut: "traitement" });
+  if (ins.error) {
+    if (String(ins.error.code) !== "23505") return resp("erreur : " + ins.error.message, 500);
+    const { data: ex, error: e2 } = await sb.from("stripe_events").select("statut,created_at,plan").eq("event_id", ev.id).maybeSingle();
+    if (e2 || !ex) return resp("erreur de lecture : " + (e2?.message || "introuvable"), 500);
+    if (ex.statut === "ok") return resp("déjà traité");
+    // évènement en échec (ou bloqué depuis plus de 2 minutes) : on le reprend une seule fois
+    const stale = new Date(Date.now() - 120_000).toISOString();
+    const { data: got, error: e3 } = await sb.from("stripe_events").update({ statut: "traitement", erreur: null, created_at: new Date().toISOString() })
+      .eq("event_id", ev.id).or(`statut.eq.echec,and(statut.eq.traitement,created_at.lt.${stale})`).select("event_id");
+    if (e3) return resp("erreur : " + e3.message, 500);
+    if (!got || got.length !== 1) return resp("traitement en cours", 409); // Stripe réessaiera
   }
-  if (exc > 0.005) await sb.from("client_credits").insert({ user_id: fo.user_id, client_id: f.client_id, montant: exc, type: "Trop-perçu", facture_id: f.id, paiement_id: payId, date_op: today, mode: "Carte", reference: ref, motif: `Excédent sur ${f.numero} (paiement en ligne)` });
-  await sb.from("paiement_liens").update({ statut: "Payé", paid_at: new Date().toISOString() }).eq("ref_externe", s.id);
-  try { await sb.from("notifications").insert({ user_id: fo.user_id, type: "paiement", titre: `Paiement reçu · ${f.numero}`, message: `${f.client_nom} a payé ${paid.toFixed(2)} € par carte.` }); } catch (_) { /* facultatif */ }
-  return new Response("ok", { status: 200 });
+  const fail = async (msg: string) => { await sb.from("stripe_events").update({ statut: "echec", erreur: msg.slice(0, 500) }).eq("event_id", ev.id); return resp("erreur : " + msg, 500); };
+
+  try {
+    const fid = s.metadata?.facture_id || s.client_reference_id;
+    const { data: f, error: ef } = await sb.from("v_factures").select("id,numero,reste,client_id,client_nom").eq("id", fid).maybeSingle();
+    const { data: fo, error: eo } = await sb.from("factures").select("user_id").eq("id", fid).maybeSingle();
+    if (ef || eo) return await fail((ef || eo)!.message);
+    if (!f || !fo) {
+      await sb.from("stripe_events").update({ statut: "ok", erreur: "facture introuvable" }).eq("event_id", ev.id);
+      return resp("facture introuvable"); // rien à réessayer
+    }
+    const paid = r2(Math.round(Number(s.amount_total)) / 100);
+    const today = new Date().toISOString().slice(0, 10);
+
+    // 2) Plan (montant appliqué / trop-perçu) figé à la première tentative : une reprise ne le recalcule pas
+    const { data: prev, error: ep } = await sb.from("stripe_events").select("plan").eq("event_id", ev.id).maybeSingle();
+    if (ep) return await fail(ep.message);
+    let plan = prev?.plan as { appl: number; exc: number } | null;
+    if (!plan) {
+      // la même session peut arriver via deux types d'évènements : on reprend alors son plan s'il existe déjà
+      const { data: same } = await sb.from("stripe_events").select("plan").eq("session_id", s.id).not("plan", "is", null).limit(1);
+      plan = same?.[0]?.plan ?? null;
+    }
+    if (!plan) {
+      const reste = Math.max(0, r2(Number(f.reste)));
+      const appl = Math.min(paid, reste);
+      plan = { appl, exc: r2(paid - appl) };
+    }
+    const up = await sb.from("stripe_events").update({ plan }).eq("event_id", ev.id);
+    if (up.error) return await fail(up.error.message);
+
+    // 3) Paiement (une seule fois par session, vérifié aussi côté base par un index unique)
+    let payId: string | null = null;
+    if (plan.appl > 0.005) {
+      const { data: ex, error: e1 } = await sb.from("paiements").select("id").eq("reference", ref).maybeSingle();
+      if (e1) return await fail(e1.message);
+      if (ex) payId = ex.id;
+      else {
+        const { data: pay, error } = await sb.from("paiements").insert({ user_id: fo.user_id, facture_id: f.id, montant: plan.appl, date_paiement: today, mode: "Carte", reference: ref }).select("id").single();
+        if (error) {
+          if (String(error.code) !== "23505") return await fail(error.message);
+          const { data: again, error: e4 } = await sb.from("paiements").select("id").eq("reference", ref).maybeSingle();
+          if (e4 || !again) return await fail(e4?.message || "paiement introuvable");
+          payId = again.id;
+        } else payId = pay.id;
+      }
+    }
+    // 4) Trop-perçu : crédit client créé une seule fois (référence unique)
+    if (plan.exc > 0.005) {
+      const { data: ec, error: e5 } = await sb.from("client_credits").select("id").eq("reference", ref).maybeSingle();
+      if (e5) return await fail(e5.message);
+      if (!ec) {
+        const { error } = await sb.from("client_credits").insert({ user_id: fo.user_id, client_id: f.client_id, montant: plan.exc, type: "Trop-perçu", facture_id: f.id, paiement_id: payId, date_op: today, mode: "Carte", reference: ref, motif: `Excédent sur ${f.numero} (paiement en ligne)` });
+        if (error && String(error.code) !== "23505") return await fail(error.message);
+      }
+    }
+    // 5) Lien de paiement
+    const lk = await sb.from("paiement_liens").update({ statut: "Payé", paid_at: new Date().toISOString() }).eq("ref_externe", s.id);
+    if (lk.error) return await fail(lk.error.message);
+    // 6) Notification (facultative, une seule fois grâce à la réservation de l'évènement)
+    try { await sb.from("notifications").insert({ user_id: fo.user_id, type: "paiement", titre: `Paiement reçu · ${f.numero}`, message: `${f.client_nom} a payé ${paid.toFixed(2)} € par carte.` }); } catch (_) { /* facultatif */ }
+    const done = await sb.from("stripe_events").update({ statut: "ok", erreur: null, processed_at: new Date().toISOString() }).eq("event_id", ev.id);
+    if (done.error) return await fail(done.error.message);
+    return resp("ok");
+  } catch (e) {
+    return await fail(String((e as Error).message || e));
+  }
 });

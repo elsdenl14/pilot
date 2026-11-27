@@ -117,7 +117,7 @@ function gsDraw() {
     items = pages; html += `<div class="cmd-g">Pages</div>` + pages.map((x, i) => gsRow(x.e, i, toks)).join("");
     box.innerHTML = html; GS.items = items.map((x) => x.e); GS.sel = 0; return;
   }
-  const base = gsSearch(q).concat(GS.remote.map((e) => ({ e, s: 15 })).filter((x) => toks.every((t) => nrm(x.e.l + " " + x.e.sub).includes(t) || true)));
+  const base = gsSearch(q).concat(GS.remote.filter((e) => toks.every((t) => nrm(e.l + " " + e.sub).includes(t))).map((e) => ({ e, s: 15 })));
   // filtres : les listes de choix reflètent les résultats trouvés (hors filtre propre)
   const f = GS.f, opts = (key) => { const sv = f[key]; f[key] = ""; const r = gsFiltered(base); f[key] = sv; return r; };
   const catCount = {}; opts("cat").forEach(({ e }) => (catCount[e.cat] = (catCount[e.cat] || 0) + 1));
@@ -149,6 +149,7 @@ function gsDraw() {
     if (list.length > shown.length) html += `<button type="button" class="gs-more" data-gsmore="${esc(c)}">Voir tout (${list.length})</button>`;
   });
   if (GS.pending) html += `<p class="cmd-e"><small>Recherche dans les lignes…</small></p>`;
+  else if (GS.partial) html += `<p class="cmd-e"><small>Recherche dans les lignes : résultats partiels (30 premiers par type). Précisez votre recherche pour affiner.</small></p>`;
   box.innerHTML = html; GS.items = items.map((x) => x.e); GS.sel = 0;
 }
 function gsRow(e, i, toks) {
@@ -158,26 +159,37 @@ function gsRow(e, i, toks) {
 }
 let gsTimer = 0, gsRTimer = 0;
 async function gsRemoteLines(q, tok) {
-  const clean = q.replace(/[,()%*\\]/g, " ").trim();
-  if (clean.length < 3 || !(navOk("devis") || navOk("factures"))) { GS.pending = false; return; }
-  const a = clean, b = nrm(clean);
-  const pat = [...new Set([a, b])].map((x) => `designation.ilike.%${x}%`).join(",");
-  const get = async (tbl, fk, cat, route, parent, nav) => {
+  const toks = nrm(q).trim().split(/\s+/).filter(Boolean);
+  const key = [...toks].sort((x, y) => y.length - x.length)[0] || "";
+  if (key.length < 3 || !(navOk("devis") || navOk("factures"))) { GS.pending = false; GS.partial = false; return; }
+  // le serveur filtre sur le mot le plus long (brut et sans accents) ; tous les mots sont revérifiés ici
+  const raw = q.trim().split(/\s+/).sort((x, y) => y.length - x.length)[0].replace(/[,()%*\\]/g, " ").trim();
+  const pat = [...new Set([raw, key])].filter((x) => x.length >= 3).map((x) => `designation.ilike.%${x}%`).join(",");
+  const LIM = 30; let partial = false;
+  const get = async (tbl, fk, parentTbl, cat, route, parent, nav) => {
     if (!navOk(nav)) return [];
-    const r = await sb.from(tbl).select(`${fk},designation`).or(pat).limit(8);
+    // le document parent est joint côté serveur : une ligne est retrouvée même si son document n'est pas chargé dans le navigateur
+    let r = await sb.from(tbl).select(`${fk},designation,${parentTbl}(id,numero,statut,client_id,chantier_id,date_${nav === "devis" ? "devis" : "emission"})`).or(pat).limit(LIM);
+    if (r.error) r = await sb.from(tbl).select(`${fk},designation`).or(pat).limit(LIM);
     if (r.error) return [];
-    return (r.data || []).map((l) => { const d = byId(parent, l[fk]); if (!d) return null; const mkE = { cat, ico: ic[nav] || ic.file, l: l.designation || "", ref: d.numero || "", sub: `${d.numero || "Brouillon"} · ${d.client_nom || ""}`, statut: d.statut_affiche || d.statut || "", date: String(d.date_devis || d.date_emission || "").slice(0, 10), go: `${route}/${d.id}`, client_id: d.client_id || "", chantier_id: d.chantier_id || "", fields: [], ln: nrm(l.designation), rc: "", words: [], txt: nrm(l.designation), tc: "" }; return mkE; }).filter(Boolean);
+    if ((r.data || []).length >= LIM) partial = true;
+    return (r.data || []).filter((l) => { const t = nrm(l.designation); return toks.every((w) => t.includes(w)); }).map((l) => {
+      const d = (l[parentTbl] && l[parentTbl].id ? l[parentTbl] : null) || byId(parent, l[fk]);
+      if (!d) return null;
+      const dl = byId(parent, l[fk]) || {}, cl = d.client_nom || dl.client_nom || byId(db.clients, d.client_id)?.nom || "";
+      return { cat, ico: ic[nav] || ic.file, l: l.designation || "", ref: d.numero || "", sub: `${d.numero || "Brouillon"}${cl ? " · " + cl : ""}`, statut: dl.statut_affiche || d.statut || "", date: String(d.date_devis || d.date_emission || dl.date_devis || dl.date_emission || "").slice(0, 10), go: `${route}/${d.id}`, client_id: d.client_id || "", chantier_id: d.chantier_id || "", fields: [], ln: nrm(l.designation), rc: "", words: [], txt: nrm(l.designation), tc: "" };
+    }).filter(Boolean);
   };
   try {
-    const res = [...(await get("devis_lignes", "devis_id", "Lignes de devis", "devis", db.devis, "devis")), ...(await get("factures_lignes", "facture_id", "Lignes de facture", "factures", db.factures, "factures"))];
-    if (tok === GS.rtok) GS.remote = res;
+    const res = [...(await get("devis_lignes", "devis_id", "devis", "Lignes de devis", "devis", db.devis, "devis")), ...(await get("factures_lignes", "facture_id", "factures", "Lignes de facture", "factures", db.factures, "factures"))];
+    if (tok === GS.rtok) { GS.remote = res; GS.partial = partial; }
   } catch (e) { /* recherche dans les lignes indisponible : le reste fonctionne */ }
   if (tok === GS.rtok) { GS.pending = false; $("#cmdspin")?.setAttribute("hidden", ""); gsDraw(); }
 }
 function gsOnInput() {
   const q = $("#cmdq").value; GS.q = q;
   clearTimeout(gsTimer); clearTimeout(gsRTimer);
-  GS.remote = []; GS.rtok++; GS.more = {};
+  GS.remote = []; GS.partial = false; GS.rtok++; GS.more = {};
   gsTimer = setTimeout(gsDraw, 120);
   if (nrm(q).trim().length >= 3) { GS.pending = true; $("#cmdspin")?.removeAttribute("hidden"); const tok = GS.rtok; gsRTimer = setTimeout(() => gsRemoteLines(q, tok), 350); } else { GS.pending = false; $("#cmdspin")?.setAttribute("hidden", ""); }
 }
