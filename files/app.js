@@ -108,6 +108,7 @@ const ACT = {
   ...(typeof fileActions !== "undefined" ? fileActions : {}),
   ...(typeof banqueActions !== "undefined" ? banqueActions : {}),
   ...docActions,
+  ...(typeof cpActions !== "undefined" ? cpActions : {}),
   ...(typeof rgActions !== "undefined" ? rgActions : {}),
   ...(typeof ovActions !== "undefined" ? ovActions : {}),
   ...(typeof signatureActions !== "undefined" ? signatureActions : {}),

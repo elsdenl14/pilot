@@ -308,13 +308,13 @@ V.compta = (r) => {
 function comptableTab(t, yr) {
   const y = ST.year;
   const exps = [["factures", "Factures émises"], ["paiements", "Paiements reçus"], ["depenses", "Achats et dépenses"], ["clients", "Clients"], ["journal", "Journal"], ["tva", "TVA par mois"]];
-  const body = `${card(`Exports pour le comptable, année ${y}`, `<div class="cb" style="display:flex;gap:8px;flex-wrap:wrap">${exps.map(([k, l]) => btn(l + " (CSV)", "exportCsv", "", k, "o sm")).join("")}</div>
+  const body = `${typeof cpBlocks === "function" ? cpBlocks() : ""}${card(`Exports manuels (solution de secours), année ${y}`, `<div class="cb" style="display:flex;gap:8px;flex-wrap:wrap">${exps.map(([k, l]) => btn(l + " (CSV)", "exportCsv", "", k, "o sm")).join("")}</div>
       <div class="cb" style="border-top:1px solid var(--line2);display:flex;gap:14px;align-items:center;flex-wrap:wrap">${btn("Télécharger le dossier complet (ZIP)", "exportZip", "", "", "")}${typeof efbOpen === "function" ? btn("Factures en Factur-X (ZIP)", "efbOpen", "", "export", "o") : ""}<span class="mut">CSV, PDF des factures émises, justificatifs des dépenses et pièces déposées ci-dessous.</span></div>`, yr)}
     ${card("Pièces pour le comptable", tbl(["Document", "Type", "Période", ""], db.docsCompta.map((x) => ({ t: x.libelle, c: [`<strong>${esc(x.libelle)}</strong>`, esc(x.type), x.periode ? D(x.periode).slice(3) : "-", `<span class="r"><button class="lk" data-act="docOpen" data-id="${x.id}">Ouvrir</button> <button class="lk w" data-act="docDel" data-id="${x.id}" style="margin-left:10px">Supprimer</button></span>`] })), "Aucune pièce. Déposez ici les relevés bancaires, attestations, déclarations…"), btn("Déposer un document", "docNew", "", "", "o sm w"))}
     ${ro ? "" : card("Accès du comptable", `${db.acces.map((a) => `<div class="row"><div><b>${esc(a.email)}</b><small>Lecture seule : factures, paiements, dépenses, justificatifs</small></div><button class="lk" data-act="accesDel" data-id="${a.id}">Retirer</button></div>`).join("") || `<p class="mut" style="margin:0;padding:16px 18px">Aucun accès donné.</p>`}
       <form data-form="acces" class="cb" style="display:flex;gap:8px;border-top:1px solid var(--line2);flex-wrap:wrap"><input type="email" name="email" placeholder="email@cabinet-comptable.fr" required style="flex:1;min-width:220px"><button class="btn">Donner l'accès</button></form>
       <p class="note">Votre comptable crée son compte avec cet email (vous pouvez l'inviter depuis Supabase : Authentication, Users, Invite user), puis se connecte à Pilot : il voit vos données en lecture seule et ne peut rien modifier.</p>`)}`;
-  return page("Comptabilité", "Un espace pour transmettre les données et les justificatifs à votre comptable.", "", t + body);
+  return page("Comptabilité", "Dossier, contrôles et transmission à votre comptable, sans ressaisie.", "", t + body);
 }
 
 async function exportCsv(kind) {
