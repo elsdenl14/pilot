@@ -1,7 +1,7 @@
 /* Documents : un espace central, par client et par chantier.
    Réunit les devis, factures, factures fournisseurs (justificatifs) et les fichiers déposés (contrats, photos, plans, attestations…). */
 
-const DC_CATS = ["Devis", "Factures", "Factures fournisseurs", "Contrats", "Photos", "Plans", "Attestations", "Autres"];
+const DC_CATS = ["Devis", "Factures", "Factures fournisseurs", "Contrats", "Photos", "Plans", "Attestations", "Bons de livraison", "Autres"];
 const DC_MAX = 25 * 1024 * 1024; // 25 Mo par fichier
 const dcState = () => (ST.dc ||= { cat: "tous", client: "", chantier: "", group: "liste" });
 const setupV6 = () =>
@@ -37,6 +37,7 @@ function dcGuess(name, mime) {
   if (/contrat|marche|march[eé]|cctp|ccap|avenant/.test(n)) return "Contrats";
   if (/attestation|assurance|decennale|d[eé]cennale|kbis|urssaf|vigilance|rc.?pro/.test(n)) return "Attestations";
   if (/plan|coupe|facade|fa[cç]ade|\.dwg$|\.dxf$/.test(n)) return "Plans";
+  if (/livraison|(^|[^a-z])bl[ _-]?\d/.test(n)) return "Bons de livraison";
   if (/devis/.test(n)) return "Devis";
   if (/factur/.test(n)) return "Factures fournisseurs";
   return "Autres";
@@ -237,12 +238,13 @@ function dcEdit(id) {
     ${fld({ k: "categorie", l: "Catégorie", t: "select", o: DC_CATS, v: x.categorie })}
     <span></span>
     ${dcWhereFields(x.chantier_id, x.client_id)}
-    ${fld({ k: "notes", l: "Note", t: "textarea", rows: 2, v: x.notes, r: 0, cls: "full" })}</div>`;
+    ${fld({ k: "notes", l: "Note", t: "textarea", rows: 2, v: x.notes, r: 0, cls: "full" })}
+    <label class="chk full" style="display:flex;gap:8px;align-items:flex-start"><input type="checkbox" name="partage_client" ${x.partage_client ? "checked" : ""}><span>Visible dans l'espace du client<small class="mut" style="display:block">Le client le retrouve dans son espace en ligne (s'il y a accès). Décochez pour le garder interne.</small></span></label></div>`;
   modal("Modifier le document", body, {
     onMount: dcBindWhere,
     onSubmit: async (v, api) => {
       const ch = v.chantier_id ? byId(db.chantiers, v.chantier_id) : null;
-      await q(sb.from("documents").update({ nom: v.nom.trim(), categorie: v.categorie, chantier_id: ch?.id || null, client_id: ch?.client_id || v.client_id || null, notes: v.notes || null }).eq("id", id));
+      await q(sb.from("documents").update({ nom: v.nom.trim(), categorie: v.categorie, chantier_id: ch?.id || null, client_id: ch?.client_id || v.client_id || null, notes: v.notes || null, ...(x.partage_client !== undefined ? { partage_client: "partage_client" in v } : {}) }).eq("id", id));
       api.close(); toast("Document modifié.", "ok"); await refresh();
     },
   });

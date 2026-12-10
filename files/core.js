@@ -439,7 +439,19 @@ function showLogin(msg = "") {
   f.onsubmit = (e) => { e.preventDefault(); run("in"); };
   $('[data-m="up"]', f).onclick = () => run("up");
 }
+/* Un compte client (sans entreprise, rattaché à un espace partagé) est envoyé vers le site « Espace client » avec sa session. */
+async function pilotRedirectClient(session) {
+  const url = (window.PILOT_CONFIG || {}).clientUrl;
+  if (!url) return false;
+  try {
+    const { data } = await sb.rpc("est_compte_client");
+    if (data !== true) return false;
+    location.replace(url.replace(/#.*$/, "") + "#access_token=" + encodeURIComponent(session.access_token) + "&refresh_token=" + encodeURIComponent(session.refresh_token) + "&type=handoff");
+    return true;
+  } catch (e) { return false; }
+}
 async function start(session) {
+  if (await pilotRedirectClient(session)) return;
   uid = session.user.id;
   email = session.user.email || "";
   $("#av").textContent = email.slice(0, 2).toUpperCase();

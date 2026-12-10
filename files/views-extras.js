@@ -53,28 +53,27 @@ async function avSync(id) {
   await q(sb.from("chantiers").update({ montant_marche: tot }).eq("id", ch.id)); toast("Montant du chantier mis à jour.", "ok"); await refresh();
 }
 
-/* ---------- Espace client personnel (un lien par client) ---------- */
-/* Adresse du site « Espace client » (dépôt pilot-client), ex. "https://pilot-client.exemple.workers.dev/". Vide = page p.html de cette application. */
+/* ---------- Espace client (compte du client : identifiant + mot de passe) ---------- */
+/* Adresse du site « Espace client » (dépôt pilot-client), ex. "https://pilot-client.exemple.workers.dev/". Sert au message d'invitation. */
 const PORTAL_URL = "";
-const portalLink = (t) => (PORTAL_URL ? PORTAL_URL.replace(/\/?$/, "/") + "?c=" + t : new URL("p.html?c=" + t, location.href).href);
 function clientPortalCard(cid) {
   const c = byId(db.clients, cid); if (!c) return "";
-  if (!db.v29) return card("Espace client", `<p class="emp" style="padding:16px 18px;margin:0;color:var(--mut)">Pour donner à ce client un espace personnel (devis, factures, avancement), exécutez <b>migration_v29.sql</b> dans Supabase.</p>`);
+  if (!db.v29) return card("Espace client", `<p class="emp" style="padding:16px 18px;margin:0;color:var(--mut)">Pour donner à ce client un espace en ligne (devis, factures, chantiers, documents), exécutez <b>migration_v29.sql</b> puis <b>migration_v30.sql</b> dans Supabase.</p>`);
   const p = db.portails.find((x) => x.client_id === cid), on = p && p.actif !== false && !p.revoque_at;
-  if (!p) return card("Espace client", `<div class="cb"><p class="mut" style="margin:0 0 10px">Un lien personnel où ${esc(c.nom)} retrouve ses devis envoyés, ses factures et l'avancement de ses chantiers, sans compte. Vous choisissez ce qui est visible.</p>${btn("Créer son espace client", "pcNew", cid, "", "w")}</div>`);
+  if (!p) return card("Espace client", `<div class="cb"><p class="mut" style="margin:0 0 10px">Donnez à ${esc(c.nom)} un accès à son espace en ligne : il se connecte avec son e-mail et un mot de passe et y retrouve, avec toutes les entreprises qui lui ouvrent un accès, ses devis, factures, chantiers et documents.</p>${c.email ? "" : `<p class="mut" style="margin:0 0 10px"><b>Renseignez d'abord l'e-mail du client</b> : l'accès est rattaché à cette adresse.</p>`}${c.email ? btn("Ouvrir son espace client", "pcNew", cid, "", "w") : ""}</div>`);
   const ck = (k, l) => `<label class="chk" style="display:flex;gap:6px;align-items:center"><input type="checkbox" data-chg="pcOpt" data-id="${p.id}" data-arg="${k}" ${p[k] ? "checked" : ""}>${l}</label>`;
-  return card("Espace client", `<div class="cb">${on ? `<p style="margin:0 0 8px">Lien actif · ${p.derniere_visite ? "dernière visite le " + new Date(p.derniere_visite).toLocaleDateString("fr-FR") : "jamais ouvert"}</p>
-    <input readonly value="${esc(portalLink(p.token))}" style="width:100%;margin-bottom:8px" aria-label="Lien de l'espace client">
-    <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px">${ck("voir_devis", "Devis envoyés")}${ck("voir_factures", "Factures")}${ck("voir_chantiers", "Avancement des chantiers")}</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">${btn("Copier le lien", "pcCopy", p.id, "", "o sm")}${c.email ? `<a class="btn o sm" href="mailto:${esc(c.email)}?subject=${encodeURIComponent("Votre espace client")}&body=${encodeURIComponent("Bonjour,\n\nVoici le lien pour suivre vos devis, factures et chantiers :\n" + portalLink(p.token) + "\n\nCordialement")}">Envoyer par e-mail</a>` : ""}${btn("Révoquer l'accès", "pcRevoke", p.id, "", "dn-o sm w")}</div>`
-    : `<p style="margin:0 0 10px"><span class="chip dn">Accès révoqué</span> Le lien ne fonctionne plus.</p>${btn("Réactiver avec un nouveau lien", "pcRenew", p.id, "", "w")}`}
-    <p class="note" style="margin:10px 0 0">Toute personne qui possède ce lien voit ces informations : ne l'envoyez qu'à ce client. Seuls les devis déjà envoyés et les factures émises apparaissent. Le paiement en ligne passe par la page de chaque facture, si vous l'avez configuré.</p></div>`);
+  const inv = c.email ? `<a class="btn o sm" href="mailto:${esc(c.email)}?subject=${encodeURIComponent("Votre espace client")}&body=${encodeURIComponent("Bonjour,\n\nVotre espace client est ouvert. Créez votre accès avec cette adresse e-mail (ou connectez-vous si vous en avez déjà un) pour suivre vos devis, factures et chantiers :\n" + (PORTAL_URL || "(adresse de l'espace client)") + "\n\nCordialement")}">Inviter par e-mail</a>` : "";
+  return card("Espace client", `<div class="cb">${on ? `<p style="margin:0 0 8px"><span class="chip ok">Accès ouvert</span> pour <b>${esc(c.email || "(e-mail manquant)")}</b></p>
+    <p class="mut" style="margin:0 0 10px">Le client crée son compte avec cette adresse e-mail. Ce qu'il voit de votre entreprise :</p>
+    <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px">${ck("voir_devis", "Devis envoyés")}${ck("voir_factures", "Factures")}${ck("voir_chantiers", "Chantiers")}${ck("voir_documents", "Documents partagés")}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${inv}${btn("Fermer l'accès", "pcRevoke", p.id, "", "dn-o sm w")}</div>`
+    : `<p style="margin:0 0 10px"><span class="chip dn">Accès fermé</span> Le client ne voit plus votre entreprise dans son espace.</p>${btn("Rouvrir l'accès", "pcRenew", p.id, "", "w")}`}
+    <p class="note" style="margin:10px 0 0">Seuls les devis envoyés, les factures émises, les chantiers et les documents que vous cochez « visibles » apparaissent. Dans les documents du client, cochez « Visible dans l'espace du client » pour partager un fichier (bon de livraison, plan, photo…).</p></div>`);
 }
 const exActions = {
   histLoad: (id) => histLoad(id), avSync: (id) => avSync(id),
-  pcNew: async (cid) => { if (!guard()) return; await q(sb.from("client_portails").insert({ client_id: cid, token: crypto.randomUUID(), actif: true, voir_devis: true, voir_factures: true, voir_chantiers: true })); await ex29Load(); toast("Espace client créé.", "ok"); render(true); },
+  pcNew: async (cid) => { if (!guard()) return; await q(sb.from("client_portails").insert({ client_id: cid, actif: true, voir_devis: true, voir_factures: true, voir_chantiers: true, voir_documents: true })); await ex29Load(); toast("Espace client ouvert.", "ok"); render(true); },
   pcOpt: async (id, k, el) => { if (!guard()) { el.checked = !el.checked; return; } await q(sb.from("client_portails").update({ [k]: !!el.checked }).eq("id", id)); await ex29Load(); },
-  pcCopy: async (id) => { const p = db.portails.find((x) => x.id === id); if (!p) return; try { await navigator.clipboard.writeText(portalLink(p.token)); toast("Lien copié.", "ok"); } catch (e) { toast("Copiez le lien affiché dans le champ.", "dn"); } },
-  pcRevoke: async (id) => { if (!guard() || !confirm("Révoquer l'accès ? Le lien actuel cessera immédiatement de fonctionner.")) return; await q(sb.from("client_portails").update({ actif: false, revoque_at: new Date().toISOString() }).eq("id", id)); await ex29Load(); render(true); },
-  pcRenew: async (id) => { if (!guard()) return; await q(sb.from("client_portails").update({ actif: true, revoque_at: null, token: crypto.randomUUID() }).eq("id", id)); await ex29Load(); toast("Nouveau lien créé.", "ok"); render(true); },
+  pcRevoke: async (id) => { if (!guard() || !confirm("Fermer l'accès ? Le client ne verra plus votre entreprise dans son espace (ses autres entreprises ne sont pas touchées).")) return; await q(sb.from("client_portails").update({ actif: false, revoque_at: new Date().toISOString() }).eq("id", id)); await ex29Load(); render(true); },
+  pcRenew: async (id) => { if (!guard()) return; await q(sb.from("client_portails").update({ actif: true, revoque_at: null }).eq("id", id)); await ex29Load(); toast("Accès rouvert.", "ok"); render(true); },
 };
