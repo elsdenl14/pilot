@@ -55,7 +55,7 @@ async function avSync(id) {
 
 /* ---------- Espace client (compte du client : identifiant + mot de passe) ---------- */
 /* Adresse de la page de connexion du site principal (connexion.html), ex. "https://votre-site.fr/connexion.html". Sert au message d'invitation : le client s'y connecte, puis est envoyé vers son espace. */
-const PORTAL_URL = "";
+const PORTAL_URL = "https://pilot-site.elsdenliam4.workers.dev/connexion";
 function clientPortalCard(cid) {
   const c = byId(db.clients, cid); if (!c) return "";
   if (!db.v29) return card("Espace client", `<p class="emp" style="padding:16px 18px;margin:0;color:var(--mut)">Pour donner à ce client un espace en ligne (devis, factures, chantiers, documents), exécutez <b>migration_v29.sql</b> puis <b>migration_v30.sql</b> dans Supabase.</p>`);
