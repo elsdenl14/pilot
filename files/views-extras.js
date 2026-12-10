@@ -54,7 +54,7 @@ async function avSync(id) {
 }
 
 /* ---------- Espace client (compte du client : identifiant + mot de passe) ---------- */
-/* Adresse du site « Espace client » (dépôt pilot-client), ex. "https://pilot-client.exemple.workers.dev/". Sert au message d'invitation. */
+/* Adresse de la page de connexion du site principal (connexion.html), ex. "https://votre-site.fr/connexion.html". Sert au message d'invitation : le client s'y connecte, puis est envoyé vers son espace. */
 const PORTAL_URL = "";
 function clientPortalCard(cid) {
   const c = byId(db.clients, cid); if (!c) return "";
