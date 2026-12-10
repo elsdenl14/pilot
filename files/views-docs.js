@@ -179,7 +179,7 @@ async function docDetail(K, id) {
     : "";
   const echHtml = K === "facture" && d.statut !== "Annulée" && !fxIsAvoir(d) ? echCard(d) : "";
   return page(`${esc(docNum(d, K))} ${chip(st)}`, `${ex.titre ? "<b>" + esc(ex.titre) + "</b> · " : ""}${K === "facture" && fxNat(d) !== "Facture" ? esc(fxLabel(d)) + " · " : ""}${esc(d.client_nom)} · ${E2(d.montant_ttc)} TTC`, `${actions}`,
-    `<div class="g2"><div>${docPreview(K, d, lignes, ex)}</div><div>${card("Suivi", suivi)}${card("Partage en ligne", partageHtml)}${K === "devis" ? sigCard(id) + fxDevisCard(d) + (typeof mkDevisCards === "function" ? mkDevisCards(d, lignes) : "") : fxDetailCard(d) + fxLinkedCard(d)}${echHtml}${payHtml}${K === "facture" ? rgInvoiceCard(d) : ""}</div></div>`,
+    `<div class="g2"><div>${docPreview(K, d, lignes, ex)}</div><div>${card("Suivi", suivi)}${card("Partage en ligne", partageHtml)}${K === "devis" && typeof avenantCard === "function" ? avenantCard(d) : ""}${typeof histCard === "function" ? histCard([id, ...paiements.map((x) => x.id)]) : ""}${K === "devis" ? sigCard(id) + fxDevisCard(d) + (typeof mkDevisCards === "function" ? mkDevisCards(d, lignes) : "") : fxDetailCard(d) + fxLinkedCard(d)}${echHtml}${payHtml}${K === "facture" ? rgInvoiceCard(d) : ""}</div></div>`,
     crumbs([K === "devis" ? "Devis" : "Factures", k.route], [docNum(d, K)]));
 }
 

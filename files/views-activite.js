@@ -254,6 +254,7 @@ function chantierDetail(id) {
       ${card("Dépenses et achats", tbl(["Fournisseur", "Date", { h: "HT", r: 1 }, "Statut"], deps.map((d) => ({ go: `depenses/${d.id}`, c: [`<strong>${esc(d.fournisseur)}</strong><small>${esc(d.categorie || d.type)}</small>`, D(d.date_depense), `<span class="num">${E2(d.montant_ht)}</span>`, chip(d.statut)] })), "Aucune dépense rattachée à ce chantier."), btn("Ajouter", "depNew", "", "chantier:" + id, "o sm w"))}
       ${achatsCard(c)}
     </div><div>
+      ${typeof histCard === "function" ? histCard([id]) : ""}
       ${typeof chPlanCard === "function" ? chPlanCard(id) : ""}
       ${typeof jrChantierCard === "function" ? jrChantierCard(id) : ""}
       ${typeof chRentaCard === "function" && (typeof permOk !== "function" || permOk("marges")) ? chRentaCard(id) : ""}
@@ -325,6 +326,7 @@ function clientDetail(id) {
       ${card("Devis", docTable("devis", devis))}
       ${card("Factures", docTable("factures", fact))}
     </div><div>
+      ${typeof clientPortalCard === "function" ? clientPortalCard(id) : ""}
       ${rgCribCard(id)}
       ${typeof mlClientCard === "function" ? mlClientCard(id) : ""}
       ${typeof ntCard === "function" ? ntCard("client", id) : ""}

@@ -350,4 +350,22 @@ async function showOffre() {
   };
 }
 
-moeToken ? showMoe() : offreToken ? showOffre() : pvToken ? showPv() : show();
+/* ---------- Espace client personnel : p.html?c=<jeton> ---------- */
+const portalToken = new URLSearchParams(location.search).get("c") || "";
+async function showPortail() {
+  if (!/^[0-9a-f-]{36}$/i.test(portalToken)) return fail("Ce lien n'est pas valide.");
+  if (!CFG.url || /VOTRE/.test(CFG.url)) return fail("Le site n'est pas configuré.");
+  let d;
+  try { d = await rpc("portail_client_get", { p_token: portalToken }); } catch (e) { return fail(e.message); }
+  const e = d.entreprise || {}, link = (t, txt) => (t ? `<a href="p.html?t=${encodeURIComponent(t)}">${txt}</a>` : "");
+  const sec = (titre, rows, head) => `<div class="card"><h2>${titre}</h2>${rows.length ? `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left">${head.map((h) => `<th style="padding:6px 8px 6px 0">${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>` : `<p class="mut" style="margin:0">Rien à afficher pour le moment.</p>`}</div>`;
+  const tr = (cells) => `<tr style="border-top:1px solid var(--line)">${cells.map((c) => `<td style="padding:8px 8px 8px 0;vertical-align:top">${c}</td>`).join("")}</tr>`;
+  root.innerHTML = `<div class="card top"><div><p class="mut" style="margin:0">${esc(e.nom || "")}</p><h1>Espace de ${esc(d.client || "")}</h1><p class="mut" style="margin:0">Vos devis, factures et chantiers.</p></div></div>
+    ${(d.devis || []).length || (d.chantiers || []).length || (d.factures || []).length ? "" : `<div class="card"><p class="mut" style="margin:0">Aucun document n'est partagé pour le moment.</p></div>`}
+    ${(d.chantiers || []).length ? sec("Avancement des chantiers", d.chantiers.map((c) => tr([`<b>${esc(c.nom)}</b>`, esc(c.statut || ""), `<div style="background:var(--line);border-radius:6px;height:10px;min-width:120px"><div style="width:${Math.max(0, Math.min(100, Number(c.avancement) || 0))}%;height:100%;background:var(--acc);border-radius:6px"></div></div><small class="mut">${Math.round(Number(c.avancement) || 0)} %</small>`, c.fin ? "fin prévue le " + dt(c.fin) : ""])), ["Chantier", "Statut", "Avancement", ""]) : ""}
+    ${(d.devis || []).length ? sec("Devis", d.devis.map((x) => tr([esc(x.numero || ""), dt(x.date), esc(x.statut || ""), `<span style="white-space:nowrap">${eur(x.montant_ttc)}</span>`, link(x.lien, "Consulter")])), ["Numéro", "Date", "Statut", "Montant TTC", ""]) : ""}
+    ${(d.factures || []).length ? sec("Factures", d.factures.map((x) => tr([esc(x.numero || ""), dt(x.date), esc(x.statut || ""), `<span style="white-space:nowrap">${eur(x.montant_ttc)}</span>`, Number(x.reste) > 0.005 ? `reste ${eur(x.reste)}` : "réglée", link(x.lien, "Consulter ou régler")])), ["Numéro", "Émise le", "Statut", "Montant TTC", "À régler", ""]) : ""}
+    <div class="card"><h2>Contact</h2><p class="mut" style="margin:0">${esc(e.nom || "")}${e.telephone ? " · " + esc(e.telephone) : ""}${e.email ? ` · <a href="mailto:${esc(e.email)}">${esc(e.email)}</a>` : ""}</p></div>`;
+}
+
+portalToken ? showPortail() : moeToken ? showMoe() : offreToken ? showOffre() : pvToken ? showPv() : show();

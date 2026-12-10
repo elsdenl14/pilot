@@ -98,6 +98,25 @@ const AU_RULES = [
     desc: "Signale une absence qui chevauche une affectation. Le planning n'est jamais modifié automatiquement ; seul le conflit est signalé.", quand: "Une absence chevauche une affectation.", si: "Absence à venir ou en cours.", alors: "Notification avec lien vers les affectations.",
     params: {}, schema: [],
     scan: () => { if (typeof afItems !== "function") return []; const it = afItems(), out = []; for (const a of it.filter((x) => x.kind === "abs" && x.to >= auDay())) for (const b of it.filter((x) => x.kind === "aff" && x.key === a.key && x.from <= a.to && x.to >= a.from)) out.push({ cle: `${a.src}:${b.src}`, titre: `Conflit : ${a.who} absent(e) et affecté(e)`, message: `${a.label || "Absence"} du ${D(a.from)} au ${D(a.to)} · affectation du ${D(b.from)}`, lien: "affectations", cible_type: "absence", cible_id: String(a.src).split(":")[1] }); return out; } },
+  { id: "budget_seuil", dom: "Chantiers", nom: "Budget de chantier : seuil dépassé", mode: "notif", perm: "marges",
+    desc: "Vous prévient quand les coûts et engagements d'un chantier en cours atteignent un pourcentage de son budget.",
+    quand: "Les coûts engagés atteignent le seuil du budget du chantier.", si: "Chantier non terminé avec un budget renseigné.", alors: "Notification (une par chantier et par seuil).",
+    params: { seuil: 80 }, schema: [["seuil", "Seuil d'alerte (% du budget)", ""]],
+    scan: (p) => { const s = Math.max(1, p.seuil || 80); return db.chantiers.filter((c) => c.statut !== "Terminé").map((c) => ({ c, d: chDashData(c) })).filter((x) => x.d.budget > 0 && x.d.used >= (x.d.budget * s) / 100)
+      .map(({ c, d }) => ({ cle: `chantier:${c.id}:${s}`, titre: `Budget à ${Math.round((d.used / d.budget) * 100)} % : ${c.nom}`, message: `${E(d.used)} engagés sur ${E(d.budget)} de budget (seuil ${s} %).`, lien: `chantiers/${c.id}`, cible_type: "chantier", cible_id: c.id })); } },
+  { id: "chantier_statut_tache", dom: "Chantiers", nom: "Statut de chantier : créer une tâche", mode: "tache", perm: "ventes",
+    desc: "Crée une tâche (une seule fois par chantier) quand un chantier est dans le statut choisi. Les chantiers déjà dans ce statut au moment de l'activation sont aussi concernés.",
+    quand: "Un chantier est dans le statut choisi.", si: "Aucune tâche automatique déjà créée pour ce chantier et ce statut.", alors: "Crée la tâche avec le texte choisi, liée au chantier.",
+    params: { statut: "À facturer", tache: "Préparer la facture du chantier" }, text: ["statut", "tache"],
+    schema: [["statut", "Statut déclencheur (En cours, À surveiller, À facturer, Terminé)", ""], ["tache", "Texte de la tâche", ""]],
+    scan: (p) => db.chantiers.filter((c) => c.statut === p.statut && p.tache).map((c) => ({ cle: `chantier:${c.id}:${p.statut}`, titre: `${p.tache} : ${c.nom}`, message: `Chantier passé en « ${p.statut} ».`, lien: `chantiers/${c.id}`, cible_type: "chantier", cible_id: c.id })),
+    effect: (it) => auTache({ titre: it.titre, description: it.message, chantier_id: it.cible_id, echeance: addDays(auDay(), 7), priorite: "Normale", lien: it.lien, regle: "chantier_statut_tache" }) },
+  { id: "rappel_recurrent", dom: "Chantiers", nom: "Rappel récurrent", mode: "tache",
+    desc: "Crée une tâche de rappel à intervalle régulier (vérification des véhicules, assurance, entretien…). Laissez le texte vide pour ne rien créer.",
+    quand: "Tous les N jours.", si: "Un texte de rappel est renseigné.", alors: "Crée une tâche à faire aujourd'hui (une par période).",
+    params: { jours: 30, texte: "" }, text: ["texte"], schema: [["texte", "Texte du rappel", ""], ["jours", "Tous les … jours", ""]],
+    scan: (p) => { if (!p.texte || !(p.jours > 0)) return []; const k = Math.floor(Date.parse(auDay() + "T12:00:00Z") / 864e5 / p.jours); return [{ cle: `rappel:${k}`, titre: p.texte, message: `Rappel tous les ${p.jours} jours.`, lien: "planning", cible_type: "rappel", cible_id: null }]; },
+    effect: (it) => auTache({ titre: it.titre, description: it.message, echeance: auDay(), priorite: "Normale", lien: it.lien, regle: "rappel_recurrent" }) },
 ];
 const auDef = (id) => AU_RULES.find((r) => r.id === id);
 
@@ -317,7 +336,7 @@ const automationActions = {
   auCfg: (id) => {
     const r = auDef(id), st = auRule(id);
     modal(`Conditions : ${esc(r.nom)}`, `<div class="frm">${r.schema.map(([k, l, h]) => fld({ k, l, v: String(st.params[k]), hint: h || "", cls: "full" })).join("")}</div>`, { onSubmit: async (v, api) => {
-      const params = {}; for (const [k] of r.schema) params[k] = Math.max(0, Math.round(auNum(v[k], r.params[k])));
+      const params = {}; for (const [k] of r.schema) params[k] = (r.text || []).includes(k) ? String(v[k] ?? "").trim().slice(0, 120) : Math.max(0, Math.round(auNum(v[k], r.params[k])));
       if (id === "facture_relance" && !(params.n1 <= params.n2 && params.n2 <= params.n3)) throw new Error("Les délais doivent être croissants : niveau 1 ≤ niveau 2 ≤ niveau 3.");
       await auSetRule(id, { actif: st.actif, params }); api.close(); toast("Conditions enregistrées.", "ok"); render(true);
     } });

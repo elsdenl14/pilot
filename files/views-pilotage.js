@@ -47,6 +47,7 @@ function objectifsPage() {
 V.objectifs = () => (db.v12 ? objectifsPage() : page("Objectifs", "Vos cibles de l'année.", "", card("", setupV12())));
 
 /* ---------- Projection de trésorerie ---------- */
+const PR_FIAB = { fa: ["Certain", "ok"], de: ["Certain", "ok"], en: ["Prévu", "n"], ch: ["Prévu", "n"], ca: ["Estimé", "wn"], tv: ["Estimé", "wn"], ur: ["Estimé", "wn"] };
 const PR_SRC = { fa: ["Encaissement client", "ok"], ca: ["Carnet de commandes", "bl"], de: ["Paiement fournisseur", "wn"], ch: ["Charge récurrente", "wn"], tv: ["TVA estimée", "wn"], ur: ["Cotisations URSSAF", "wn"], en: ["Entrée prévue", "ok"] };
 function prRecur(c, from, to) {
   const out = []; let d = c.date_debut;
@@ -55,7 +56,7 @@ function prRecur(c, from, to) {
   return out;
 }
 function prevision(horizonDays, o) {
-  const t = today(), end = addD(t, horizonDays - 1), moves = [], add = (d, amt, label, src) => { if (!amt) return; const dd = d < t ? t : d; if (dd <= end) moves.push({ d: dd, amt: r2(amt), label, src }); };
+  const t = today(), end = addD(t, horizonDays - 1), moves = [], corr = (typeof prefGet === "function" ? prefGet("treso_corr", null) : null) || {}, add = (d, amt, label, src) => { if (!amt) return; const dd = d < t ? t : d, key = `${src}|${label}|${dd}`, c = corr[key]; if (c && c.ignore) return; const d2 = c && c.d ? (c.d < t ? t : c.d) : dd, a2 = c && c.amt != null ? c.amt : amt; if (d2 <= end) moves.push({ d: d2, amt: r2(a2), label, src, key, corrige: !!c }); };
   const delay = o.delay || 0;
   for (const f of ouvertes()) { const pm = db.v9 && typeof rgPromesse === "function" ? rgPromesse(f.id) : null; let d = pm && pm.date_promesse >= t ? pm.date_promesse : f.echeance < t ? addD(t, 7) : f.echeance; add(addD(d, delay), f.reste, `${f.numero} · ${f.client_nom}`, "fa"); }
   if (o.carnet) for (const c of db.chantiers) { if (c.statut === "Terminé") continue; const acc = sum(db.devis.filter((d) => d.chantier_id === c.id && d.statut === "Accepté"), (d) => d.montant_ttc), fac = sum(emises().filter((f) => f.chantier_id === c.id), (f) => f.montant_ttc), rest = r2(acc - fac);
@@ -98,6 +99,26 @@ function chargeForm(c) {
       api.close(); toast("Enregistré.", "ok"); await refresh();
     }, extra: c ? btn("Supprimer", "chgDel", c.id, "", "lk dn") : "" });
 }
+
+/* Horizons 30 / 60 / 90 jours et fiabilité (certain = pièces enregistrées, prévu = charges et entrées récurrentes, estimé = carnet, TVA, cotisations) */
+function prHorizons(start, o) {
+  const t = today(), mv = prevision(90, o);
+  const H = [30, 60, 90].map((n) => { const e = addD(t, n - 1), M = mv.filter((m) => m.d <= e), net = (f) => sum(M.filter(f), (m) => m.amt);
+    return { n, bal: r2(start + net(() => true)), cert: r2(start + net((m) => PR_FIAB[m.src][0] === "Certain")), ent: sum(M.filter((m) => m.amt > 0), (m) => m.amt), sor: -sum(M.filter((m) => m.amt < 0), (m) => m.amt) }; });
+  const neg = H.find((h) => h.bal < 0 || h.cert < 0);
+  const cell = (h) => `<div class="st"><small>Dans ${h.n} jours</small><b class="num ${h.bal < 0 ? "dn" : ""}">${E(h.bal)}</b><span>${E(h.ent)} entrées · ${E(h.sor)} sorties<br>Avec les seuls montants certains : <span class="${h.cert < 0 ? "dn" : ""}">${E(h.cert)}</span></span></div>`;
+  return { H, html: card("À 30, 60 et 90 jours", `<div class="cb"><div class="strip">${H.map(cell).join("")}</div>${neg ? `<div class="fin-alert u" style="margin-top:12px"><b>Solde insuffisant possible dans les ${neg.n} jours</b><span>Estimation : vérifiez les relances clients et les paiements à venir.</span></div>` : ""}<p class="note" style="margin:10px 0 0">Certain : factures et dépenses enregistrées. Prévu : charges et entrées récurrentes. Estimé : reste à facturer, TVA, cotisations. Ce sont des estimations, pas des soldes bancaires garantis.</p></div>`) };
+}
+function prCorrForm(key) {
+  if (!guard()) return;
+  const m = prevision(400, { delay: ST.prD || 0, carnet: !!ST.prC, tva: ST.prT !== false, urssaf: ST.prU !== false }).find((x) => x.key === key), cor = prefGet("treso_corr", {}) || {}, c = cor[key] || {};
+  if (!m) return toast("Ce mouvement n'existe plus.", "dn");
+  modal("Corriger ce mouvement prévu", `<p class="mut" style="margin:0 0 10px">${esc(m.label)}. Seule la prévision change, pas la facture ni la dépense.</p><div class="frm">${fld({ k: "d", l: "Date prévue", t: "date", v: c.d || m.d })}${fld({ k: "amt", l: "Montant TTC (€, négatif = sortie)", t: "number", v: String(m.amt).replace(".", ",") })}
+    <label class="chk full" style="display:flex;gap:8px"><input type="checkbox" name="ignore" ${c.ignore ? "checked" : ""}> <span>Ne pas tenir compte de ce mouvement</span></label></div>`, {
+    extra: cor[key] ? `<button type="button" class="lk" id="prRaz">Rétablir la valeur d'origine</button>` : "",
+    onMount: (el, api) => { const b = el.querySelector("#prRaz"); if (b) b.onclick = async () => { const n = { ...cor }; delete n[key]; await prefSet("treso_corr", n); api.close(); render(true); }; },
+    onSubmit: async (v, api) => { const n = { ...cor }; n[key] = { d: v.d || null, amt: parseNum(v.amt), ignore: "ignore" in v }; await prefSet("treso_corr", n); api.close(); toast("Prévision corrigée.", "ok"); render(true); } });
+}
 function tresoPage() {
   const mode = ST.prM || "sem", o = { delay: ST.prD || 0, carnet: !!ST.prC, tva: ST.prT !== false, urssaf: ST.prU !== false }, B = prBuckets(mode), end = B[B.length - 1][1], hor = daysBetween(today(), end) + 1;
   const moves = prevision(hor, o), start = tresorerie();
@@ -105,20 +126,23 @@ function tresoPage() {
   const low = rows.reduce((x, y) => (y.bal < x.bal ? y : x), rows[0]), firstNeg = rows.find((r) => r.bal < 0), finalB = rows[rows.length - 1].bal;
   const alert = firstNeg ? `<div class="fin-alert u"><b>Trésorerie négative prévue ${mode === "mois" ? "en " + firstNeg.l : "la semaine du " + D(firstNeg.a)}</b><span>Point bas : ${E(low.bal)} (${low.l}). Relancez les clients en retard, décalez des paiements fournisseurs ou prévoyez un financement.</span></div>` : `<div class="fin-alert s"><b>Pas de tension de trésorerie prévue</b><span>Point bas : ${E(low.bal)} (${low.l}).</span></div>`;
   const tgl = (k, l, on) => `<label class="mut" style="display:flex;gap:6px;align-items:center;font-size:13px"><input type="checkbox" data-act="prToggle" data-id="${k}" ${on ? "checked" : ""}> ${l}</label>`;
-  const list = moves.slice(0, 40).map((m) => ({ c: [D(m.d), `${esc(m.label)}`, `<span class="chip ${PR_SRC[m.src][1]}">${PR_SRC[m.src][0]}</span>`, `<span class="num ${m.amt < 0 ? "dn" : ""}">${m.amt < 0 ? "-" : "+"}${E2(Math.abs(m.amt))}</span>`] }));
+  const list = moves.slice(0, 40).map((m) => ({ act: "prCorr", id: m.key, c: [D(m.d), `${esc(m.label)}${m.corrige ? "<small>Corrigé par vous</small>" : ""}`, `<span class="chip ${PR_SRC[m.src][1]}">${PR_SRC[m.src][0]}</span>`, `<span class="chip ${PR_FIAB[m.src][1]}">${PR_FIAB[m.src][0]}</span>`, `<span class="num ${m.amt < 0 ? "dn" : ""}">${m.amt < 0 ? "-" : "+"}${E2(Math.abs(m.amt))}</span>`] }));
+  const h90 = prHorizons(start, o);
   return page("Trésorerie prévue", "Votre solde estimé semaine après semaine : encaissements attendus, paiements à faire, charges et impôts.", `<div class="seg">${[["sem", "13 semaines"], ["mois", "6 mois"]].map(([k, l]) => `<button data-act="prMode" data-arg="${k}" aria-pressed="${mode === k}">${l}</button>`).join("")}</div>`,
     strip([["Solde estimé aujourd'hui", E(start), "encaissements - décaissements"], ["Solde prévu", E(finalB), `au ${D(end)}`, finalB < 0 ? "dn" : ""], ["Point bas", E(low.bal), low.l, low.bal < 0 ? "dn" : ""], ["Mouvements prévus", moves.length, `${E(sum(moves.filter((m) => m.amt > 0), (m) => m.amt))} entrées · ${E(-sum(moves.filter((m) => m.amt < 0), (m) => m.amt))} sorties`]]) + alert +
+    h90.html +
     card("Solde prévu", `<div class="cb">${prChart([start, ...rows.map((r) => r.bal)], ["Auj.", ...rows.map((r) => r.l)])}</div>`) +
     card("Hypothèses", `<div class="cb" style="display:flex;gap:10px 22px;flex-wrap:wrap;align-items:center">${tgl("carnet", "Inclure le reste à facturer des devis acceptés", o.carnet)}${tgl("tva", "TVA estimée", o.tva)}${tgl("urssaf", "Cotisations URSSAF", o.urssaf)}
       <label class="mut" style="display:flex;gap:6px;align-items:center;font-size:13px">Clients qui paient avec <select data-chg="prDelay">${[0, 15, 30, 45].map((n) => `<option value="${n}" ${n === o.delay ? "selected" : ""}>${n ? n + " jours de retard" : "aucun retard"}</option>`).join("")}</select></label></div>`) +
     card("Semaine par semaine".replace("Semaine par semaine", mode === "mois" ? "Mois par mois" : "Semaine par semaine"), tbl(["Période", { h: "Entrées", r: 1 }, { h: "Sorties", r: 1 }, { h: "Solde", r: 1 }], rows.map((r) => ({ c: [`<strong>${r.l}</strong><small>${D(r.a)} → ${D(r.b)}</small>`, `<span class="num">${E(r.ent)}</span>`, `<span class="num">${E(r.sor)}</span>`, `<span class="num ${r.bal < 0 ? "dn" : ""}"><b>${E(r.bal)}</b></span>`] })))) +
     card("Charges et entrées récurrentes", tbl(["Libellé", "Fréquence", "Prochaine", { h: "Montant", r: 1 }], db.chg.map((c) => ({ act: "chgEdit", id: c.id, c: [`<strong>${esc(c.libelle)}</strong>${c.actif ? "" : "<small>Inactif</small>"}`, c.frequence, D(c.date_debut), `<span class="num ${c.sens === "Sortie" ? "dn" : ""}">${c.sens === "Sortie" ? "-" : "+"}${E2(c.montant)}</span>`] })), "Aucune. Ajoutez votre loyer, vos assurances, salaires…"), btn("Ajouter", "chgNew", "", "", "o sm w")) +
-    card("Détail des prochains mouvements", tbl(["Date", "Libellé", "Origine", { h: "Montant", r: 1 }], list, "Aucun mouvement prévu.")) +
+    card("Détail des prochains mouvements", tbl(["Date", "Libellé", "Origine", "Fiabilité", { h: "Montant", r: 1 }], list, "Aucun mouvement prévu.") + `<p class="note">Cliquez sur une ligne pour corriger sa date ou son montant, ou l'ignorer : la pièce d'origine n'est jamais modifiée.</p>`) +
     `<p class="note">Projection indicative : les clients sont supposés payer à l'échéance (ou à la date de paiement promise) ; une facture déjà échue est attendue sous 7 jours. Les paiements fournisseurs suivent leur échéance. La TVA du premier mois est calculée, les suivants reposent sur la moyenne des 3 derniers mois.</p>`);
 }
 V.tresorerie = () => (db.v12 ? tresoPage() : page("Trésorerie prévue", "Projection de trésorerie.", "", card("", setupV12())));
 
 const pilotageActions = {
+  prCorr: (id) => prCorrForm(id),
   obYear: (id, arg) => { ST.obY = Number(arg); render(true); }, obEdit: (id) => objForm(Number(id)),
   prMode: (id, arg) => { ST.prM = arg; render(true); }, prDelay: (id) => { ST.prD = Number(id) || 0; render(true); },
   prToggle: (id) => { const k = { carnet: "prC", tva: "prT", urssaf: "prU" }[id], cur = k === "prC" ? !!ST.prC : ST[k] !== false; ST[k] = !cur; render(true); },
