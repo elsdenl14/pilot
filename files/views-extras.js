@@ -54,7 +54,9 @@ async function avSync(id) {
 }
 
 /* ---------- Espace client personnel (un lien par client) ---------- */
-const portalLink = (t) => new URL("p.html?c=" + t, location.href).href;
+/* Adresse du site « Espace client » (dépôt pilot-client), ex. "https://pilot-client.exemple.workers.dev/". Vide = page p.html de cette application. */
+const PORTAL_URL = "";
+const portalLink = (t) => (PORTAL_URL ? PORTAL_URL.replace(/\/?$/, "/") + "?c=" + t : new URL("p.html?c=" + t, location.href).href);
 function clientPortalCard(cid) {
   const c = byId(db.clients, cid); if (!c) return "";
   if (!db.v29) return card("Espace client", `<p class="emp" style="padding:16px 18px;margin:0;color:var(--mut)">Pour donner à ce client un espace personnel (devis, factures, avancement), exécutez <b>migration_v29.sql</b> dans Supabase.</p>`);
