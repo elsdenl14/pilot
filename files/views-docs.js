@@ -142,8 +142,7 @@ async function docDetail(K, id) {
     if (nl) actions += `<a class="btn o" href="#/factures/${(typeof fxLinked === "function" ? fxLinked(id)[0] : fac).id}">Voir ${nl > 1 ? "les " + nl + " factures" : "la facture"}</a>`;
     if (d.statut === "Accepté" && db.v8 && fxResteDevis(d) > 0.5) actions += btn(nl ? "Facturer la suite" : "Facturer en plusieurs fois", "fxBilling", id, "", "o w");
     if (!nl && d.statut !== "Refusé") actions += btn("Transformer en facture", "devisToFacture", id, "", "o w");
-    if (d.statut === "Brouillon" || d.statut === "Envoyé") actions += btn(d.statut === "Brouillon" ? "Envoyer au client" : "Lien client", "devisSend", id, "", "o w");
-    if (d.statut !== "Refusé" && d.statut !== "Annulée" && typeof evActions !== "undefined") actions += btn("Dans son espace", "evSendOne", id, "devis", "o w");
+    if (d.statut !== "Refusé" && d.statut !== "Annulée") actions += btn("Envoyer au client", "evSendChoice", id, "devis", "w");
     if (d.statut === "Brouillon") actions += btn("Modifier", "devisEdit", id, "", "o w");
     if (d.statut === "Envoyé") actions += btn("Marquer accepté", "devisStatut", id, "Accepté", "o w") + btn("Refusé", "devisStatut", id, "Refusé", "o w");
     actions += btn("Dupliquer", "devisDup", id, "", "o w");
@@ -154,13 +153,13 @@ async function docDetail(K, id) {
     else {
       if (d.reste > 0 && d.statut !== "Annulée") actions += btn("Enregistrer un paiement", "payNew", id, "", "w");
       if (db.v8 && d.statut !== "Annulée" && !fxIsAvoir(d)) actions += btn("Créer un avoir", "fxAvoir", id, "", "o w");
-      if (d.statut !== "Annulée") actions += btn("Envoyer au client", "factureSend", id, "", "o w");
-      if (d.statut !== "Annulée" && typeof evActions !== "undefined") actions += btn("Dans son espace", "evSendOne", id, "facture", "o w");
+      if (d.statut !== "Annulée") actions += btn("Envoyer au client", "evSendChoice", id, "facture", "w");
       if (d.statut !== "Annulée" && db.v7) actions += btn("Facture électronique", "efOpen", id, "", "o");
       if (d.statut_affiche === "En retard" && !db.v9) actions += btn("Relancer", "factureRelance", id, "", "o w");
       if (d.statut === "Envoyée" && !d.paye) actions += btn("Annuler", "factureAnnuler", id, "", "dn-o w");
     }
   }
+  if (K === "facture" && !(typeof fxIsAvoir === "function" && fxIsAvoir(d))) actions += btn("Dupliquer", "factureDup", id, "", "o w");
   const paiements = K === "facture" ? db.paiements.filter((x) => x.facture_id === id) : [];
   const suivi = `<dl class="kv"><dt>Statut</dt><dd>${chip(st)}</dd>
     <dt>Client</dt><dd><a href="#/clients/${d.client_id}">${esc(d.client_nom)}</a></dd>
@@ -175,7 +174,7 @@ async function docDetail(K, id) {
     ? `<dl class="kv"><dt>Lien client</dt><dd><a href="${shareLink(p.token)}" target="_blank" rel="noopener">Ouvrir la page du client</a></dd>
         <dt>Consultation</dt><dd>${p.vu_at ? "Ouvert le " + new Date(p.vu_at).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "Pas encore ouvert"}${p.nb_vues ? ` · ${p.nb_vues} consultation${p.nb_vues > 1 ? "s" : ""}` : ""}${p.revoque_at ? " · <b>lien révoqué</b>" : ""}</dd>
         ${K === "devis" ? `<dt>Réponse</dt><dd>${p.accepte_at ? `<span class="chip ok">Accepté</span> par ${esc(p.accepte_par || "")}${sigOf(id) ? " · signé électroniquement" : ""}` : p.refuse_at ? `<span class="chip dn">Refusé</span>` : "En attente"}</dd>` : ""}</dl>`
-    : `<p class="mut" style="margin:0;padding:16px 18px">Pas encore envoyé en ligne. « ${K === "devis" ? "Envoyer au client" : "Envoyer au client"} » crée un lien que votre client ouvre sans compte${K === "devis" ? " pour accepter ou refuser le devis" : ""}.</p>`;
+    : `<p class="mut" style="margin:0;padding:16px 18px">Pas encore envoyé en ligne. « Envoyer au client » le dépose dans l\'espace du client ou crée un lien qu\'il ouvre sans compte${K === "devis" ? " pour accepter ou refuser le devis" : ""}.</p>`;
   const payHtml = K === "facture" && paiements.length
     ? card("Paiements reçus", paiements.map((x) => `<div class="row"><div><b>${E2(x.montant)}</b><small>${D(x.date_paiement)} · ${esc(x.mode)}</small></div><button class="lk w" data-act="payDel" data-id="${x.id}">Supprimer</button></div>`).join(""))
     : "";
@@ -584,6 +583,7 @@ const docActions = {
   factureNew: (id, arg) => docForm("facture", null, { client: arg?.startsWith("client:") ? arg.slice(7) : "", chantier: arg?.startsWith("chantier:") ? arg.slice(9) : "" }),
   devisEdit: (id) => docForm("devis", byId(db.devis, id)),
   factureEdit: (id) => docForm("facture", byId(db.factures, id)),
+  factureDup: async (id) => { const d = byId(db.factures, id); const l = await lignesOf("facture", id); docForm("facture", null, { client: d.client_id, chantier: d.chantier_id, lignes: l }); },
   devisDup: async (id) => { const d = byId(db.devis, id); const l = await lignesOf("devis", id); docForm("devis", null, { client: d.client_id, chantier: d.chantier_id, lignes: l }); },
   devisPdf: (id) => docPdf("devis", id),
   facturePdf: (id) => docPdf("facture", id),

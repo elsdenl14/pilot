@@ -186,6 +186,19 @@ const ACT = {
   },
   chantierNew: (id, arg) => guard() && chantierForm(null, arg?.startsWith("client:") ? arg.slice(7) : ""),
   chantierEdit: (id) => guard() && chantierForm(byId(db.chantiers, id)),
+  chInline: async (id, f, el) => {
+    if (!guard()) return;
+    const c = byId(db.chantiers, id); if (!c) return;
+    let v = el.value;
+    if (f === "avancement") v = Math.max(0, Math.min(100, Math.round(parseNum(v) || 0)));
+    else if (f === "montant_marche") v = parseNum(v) || 0;
+    else if (f === "date_debut" || f === "date_fin") v = v || null;
+    else v = String(v).trim() || null;
+    if (f === "nom" && !v) { toast("Le nom du chantier est obligatoire.", "dn"); return render(true); }
+    const d1 = f === "date_debut" ? v : c.date_debut, d2 = f === "date_fin" ? v : c.date_fin;
+    if (d1 && d2 && d2 < d1) { toast("La date de fin ne peut pas précéder le début.", "dn"); return render(true); }
+    try { await q(sb.from("chantiers").update({ [f]: v }).eq("id", id)); toast("Enregistré.", "ok"); await refresh(); } catch (e) { toast(friendly(e), "dn"); render(true); }
+  },
   chantierDel: async (id) => {
     if (!guard()) return;
     const c = byId(db.chantiers, id), fa = db.factures.filter((f) => f.chantier_id === id), dv = db.devis.filter((d) => d.chantier_id === id), dp = db.depenses.filter((d) => d.chantier_id === id);

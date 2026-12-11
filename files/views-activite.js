@@ -236,6 +236,19 @@ V.chantiers = (r) => {
       card("", tbl(["Chantier", { h: "Marché", r: 1 }, { h: "Facturé HT", r: 1 }, { h: "Coûts HT", r: 1 }, { h: "Marge", r: 1 }, "Statut"], rows,
         "Aucun chantier. Créez-en un pour y rattacher devis, factures et dépenses.")));
 };
+/* Informations du chantier : chaque champ se modifie directement, sans ouvrir de formulaire. */
+function chInfoCard(c) {
+  const inp = (f, type, val, extra = "") => ro ? esc(val || "-") : `<input class="inl" type="${type}" value="${esc(val ?? "")}" data-chg="chInline" data-id="${c.id}" data-arg="${f}" aria-label="${f}" ${extra}>`;
+  const sel = ro ? esc(c.statut) : `<select class="inl" data-chg="chInline" data-id="${c.id}" data-arg="statut" aria-label="Statut">${CH_STATUTS.map((s) => `<option${s === c.statut ? " selected" : ""}>${s}</option>`).join("")}</select>`;
+  const note = ro ? esc(c.notes || "-").replace(/\n/g, "<br>") : `<textarea class="inl" rows="3" data-chg="chInline" data-id="${c.id}" data-arg="notes" aria-label="Notes" placeholder="Notes internes">${esc(c.notes || "")}</textarea>`;
+  return card("Informations", `<dl class="kv"><dt>Client</dt><dd><a href="#/clients/${c.client_id}">${esc(c.client_nom)}</a></dd>
+    <dt>Nom</dt><dd>${inp("nom", "text", c.nom, "maxlength=\"120\"")}</dd><dt>Statut</dt><dd>${sel}</dd>
+    ${"avancement" in c ? `<dt>Avancement</dt><dd>${inp("avancement", "number", c.avancement ?? 0, "min=0 max=100 step=5 style=\"max-width:90px\"")}${ro ? " %" : ""}</dd>` : ""}
+    <dt>Marché (€ HT)</dt><dd>${inp("montant_marche", "number", c.montant_marche ?? "", "min=0 step=0.01")}</dd>
+    <dt>Adresse</dt><dd>${inp("adresse", "text", c.adresse, "maxlength=\"200\"")}</dd><dt>Ville</dt><dd>${inp("ville", "text", c.ville, "maxlength=\"80\"")}</dd>
+    <dt>Début</dt><dd>${inp("date_debut", "date", c.date_debut || "")}</dd><dt>Fin prévue</dt><dd>${inp("date_fin", "date", c.date_fin || "")}</dd></dl>
+    <div class="cb" style="padding-top:0"><div class="mut" style="margin:0 0 4px;font-size:13px">Notes</div>${note}</div>${ro ? "" : `<p class="note" style="margin:0 14px 12px">Les modifications sont enregistrées dès que vous quittez le champ.</p>`}`);
+}
 function chantierDetail(id) {
   const c = byId(db.chantiers, id);
   if (!c) return `<div class="empty"><h2>Chantier introuvable</h2><button class="btn" data-go="chantiers">Retour aux chantiers</button></div>`;
@@ -264,7 +277,7 @@ function chantierDetail(id) {
       ${typeof pvChantierCard === "function" ? pvChantierCard(id) : ""}
       ${typeof ntCard === "function" ? ntCard("chantier", id) : ""}
       ${dcCard("chantier", id)}
-      ${card("Informations", `<dl class="kv"><dt>Client</dt><dd><a href="#/clients/${c.client_id}">${esc(c.client_nom)}</a></dd><dt>Adresse</dt><dd>${esc(c.adresse || "-")}</dd><dt>Ville</dt><dd>${esc(c.ville || "-")}</dd><dt>Début</dt><dd>${c.date_debut ? D(c.date_debut) : "-"}</dd><dt>Fin prévue</dt><dd>${c.date_fin ? D(c.date_fin) : "-"}</dd><dt>Notes</dt><dd>${esc(c.notes || "-").replace(/\n/g, "<br>")}</dd></dl>`)}
+      ${chInfoCard(c)}
     </div></div>`,
     crumbs(["Chantiers", "chantiers"], [c.nom]));
 }
@@ -279,6 +292,7 @@ function chantierForm(c, preClient) {
     ${fld({ k: "montant_marche", l: "Montant du marché (€)", t: "number", v: c ? String(c.montant_marche).replace(".", ",") : "", r: 0, hint: "Facultatif : sert de repère de comparaison." })}
     ${fld({ k: "date_debut", l: "Début", t: "date", v: c?.date_debut || "", r: 0 })}
     ${fld({ k: "date_fin", l: "Fin prévue", t: "date", v: c?.date_fin || "", r: 0 })}
+    ${c && "avancement" in c ? fld({ k: "avancement", l: "Avancement (%)", t: "number", v: String(c.avancement ?? 0), r: 0, hint: "0 à 100. Visible sur la carte et le tableau de bord." }) : ""}
     ${fld({ k: "notes", l: "Notes", t: "textarea", v: c?.notes, r: 0, cls: "full" })}
   </div>`;
   modal(c ? "Modifier le chantier" : "Nouveau chantier", body, {
@@ -288,6 +302,8 @@ function chantierForm(c, preClient) {
       const cid = await resolveClient(v);
       const row = { nom: v.nom, client_id: cid, adresse: v.adresse || null, ville: v.ville || null, statut: v.statut, montant_marche: parseNum(v.montant_marche),
         date_debut: v.date_debut || null, date_fin: v.date_fin || null, notes: v.notes || null };
+      if (c && "avancement" in c && v.avancement !== undefined && v.avancement !== "") row.avancement = Math.max(0, Math.min(100, Math.round(parseNum(v.avancement) || 0)));
+      if (row.date_debut && row.date_fin && row.date_fin < row.date_debut) throw new Error("La date de fin ne peut pas précéder le début.");
       if (c) await q(sb.from("chantiers").update(row).eq("id", c.id));
       else await q(sb.from("chantiers").insert(row));
       api.close();

@@ -114,12 +114,13 @@ V.roles = () => {
 };
 
 /* ---------- Accueil personnalisable ---------- */
-const HOME_W = [["kpi", "Indicateurs clés"], ["finance", "Vue financière (graphique 12 mois)"], ["atraiter", "À traiter"], ["echeances", "Échéances des 14 jours"], ["chantiers", "Chantiers en cours"], ["devis", "Devis en attente de réponse"], ["collab", "Collaboration externe"], ["liens", "Liens consultés récemment"], ["rib", "Alerte coordonnées bancaires"]];
+const HOME_W = [["kpi", "Indicateurs clés"], ["risques", "Risques et problèmes"], ["actu", "Actualité"], ["finance", "Vue financière (graphique 12 mois)"], ["atraiter", "À traiter"], ["echeances", "Échéances des 14 jours"], ["chantiers", "Chantiers en cours"], ["devis", "Devis en attente de réponse"], ["collab", "Collaboration externe"], ["liens", "Liens consultés récemment"], ["rib", "Alerte coordonnées bancaires"]];
 const HOME_DEF = { order: HOME_W.map((w) => w[0]), hidden: ["devis", "liens"] };
 const homeKey = () => "accueil:" + roleActive();
 function homeLayout() {
   const l = prefGet(homeKey(), null) || HOME_DEF, known = HOME_W.map((w) => w[0]);
-  const order = [...(l.order || []).filter((x) => known.includes(x)), ...known.filter((x) => !(l.order || []).includes(x))];
+  const order = (l.order || []).filter((x) => known.includes(x));
+  known.forEach((k, i) => { if (!order.includes(k)) order.splice(Math.min(i, order.length), 0, k); }); // un nouveau bloc prend sa place par défaut, pas la dernière
   return { order, hidden: (l.hidden || []).filter((x) => known.includes(x)) };
 }
 function ribRecent(days = 30) {
@@ -136,6 +137,8 @@ function homeWidget(id, c) {
     if (permOk("ventes")) it.push(["CA du mois (HT)", E(c.caM), c.evo === null ? "pas de mois précédent" : `${c.evo >= 0 ? "+" : ""}${c.evo} % par rapport au mois précédent`, c.evo > 0 ? "up" : ""]);
     return it.length ? strip(it) : "";
   }
+  if (id === "risques") return typeof homeRisques === "function" ? homeRisques(c) : "";
+  if (id === "actu") return typeof homeActu === "function" ? homeActu() : "";
   if (id === "finance") return permOk("banque") && typeof homeFinance === "function" ? homeFinance() : "";
   if (id === "atraiter") {
     const pr = c.pr, n = { u: pr.filter((p) => p.lv === "u").length, i: pr.filter((p) => p.lv === "i").length, s: pr.filter((p) => p.lv === "s").length };

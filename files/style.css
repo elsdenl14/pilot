@@ -1306,3 +1306,11 @@ body.sp-resizing iframe, body.sp-resizing canvas { pointer-events: none; }
   .gs-sel select { max-width: 46%; }
 }
 .cmd-i span small .chip { display: inline-block; width: auto; }
+
+/* Envoi au client : choix du mode */
+.evch { display: grid; gap: 10px; }
+.evopt { display: grid; gap: 2px; text-align: left; border: 1px solid var(--line); background: var(--panel); color: var(--tx); border-radius: 10px; padding: 12px 14px; cursor: pointer; font: inherit; min-height: 44px; }
+.evopt:hover:not(:disabled) { border-color: var(--acc); background: var(--accb); }
+.evopt b { font-weight: 650; }
+.evopt span { color: var(--mut); font-size: 13.5px; }
+.evopt:disabled { opacity: .6; cursor: default; }

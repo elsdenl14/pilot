@@ -2,7 +2,8 @@
    Le client les reçoit dans sa boîte de réception (site « Espace client »). Tables et fonctions : migration_v32.sql.
    Rien n'est dupliqué : les liens et PDF sont ceux de « Envoyer au client » (partages), les fichiers viennent du Centre documentaire. */
 
-const EV = { rows: [], evts: {}, loaded: false, ok: true, sel: new Set(), f: { type: "tout", client: "", etat: "nouveaux" } };
+const EV = { rows: [], evts: {}, loaded: false, ok: true, sel: new Set(), f: { type: "tout", client: "", etat: "nouveaux", group: "client" } };
+const EV_PL = { devis: "Devis", facture: "Factures", document: "Documents" };
 const EV_K = { devis: "Devis", facture: "Facture", document: "Document" };
 
 async function evLoad(force) {
@@ -48,12 +49,23 @@ V.envois = async () => {
   return tab === "historique" ? head(evHistoryHtml()) : head(evSendHtml());
 };
 
+const evGK = (c) => (EV.f.group === "client" ? c.client_nom || "Sans client" : EV.f.group === "type" ? (c.type === "document" ? c.detail || "Documents" : EV_PL[c.type]) : "");
+const evGKh = (r) => (EV.f.group === "client" ? (clientOf(r.client_id) || {}).nom || "Sans client" : EV.f.group === "type" ? EV_PL[r.type] : "");
+/* Un tableau par groupe (client ou type), ou un seul tableau en liste simple */
+function evTables(items, headers, empty, withSel) {
+  if (EV.f.group === "aucun" || !items.length) return card("", tbl(headers, items.map((x) => x.row), empty));
+  const g = {}; items.forEach((x) => (g[x.g] ||= []).push(x));
+  const order = EV.f.group === "type" ? ["Devis", "Factures"] : [];
+  const keys = Object.keys(g).sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99) || a.localeCompare(b));
+  return keys.map((k) => card(`${esc(k)} <span class="mut" style="font-weight:400">· ${g[k].length}</span>`, tbl(headers, g[k].map((x) => x.row), ""), withSel ? btn("Tout cocher", "evGrp", encodeURIComponent(k), "", "o sm") : "")).join("");
+}
 function evFilterBar(withEtat) {
   const f = EV.f, chip1 = (k, v, l) => `<button type="button" class="fchip" data-act="evF" data-id="${k}" data-arg="${v}" aria-pressed="${f[k] === v}">${l}</button>`;
   const clients = [...db.clients].sort((a, b) => String(a.nom).localeCompare(String(b.nom)));
   return `<div class="cb" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
     ${chip1("type", "tout", "Tout")}${chip1("type", "devis", "Devis")}${chip1("type", "facture", "Factures")}${chip1("type", "document", "Documents")}
     ${withEtat ? `<span class="mut" style="margin-left:6px">|</span>${chip1("etat", "nouveaux", "Jamais envoyés")}${chip1("etat", "envoyes", "Déjà envoyés")}${chip1("etat", "tous", "Tous")}` : ""}
+    <span class="mut" style="margin-left:6px">Classer par</span>${chip1("group", "client", "Client")}${chip1("group", "type", "Type de document")}${chip1("group", "aucun", "Liste simple")}
     <select data-chg="evFClient" aria-label="Client" style="margin-left:auto;max-width:220px"><option value="">Tous les clients</option>${clients.map((c) => `<option value="${esc(c.id)}"${f.client === c.id ? " selected" : ""}>${esc(c.nom)}</option>`).join("")}</select></div>`;
 }
 
@@ -66,10 +78,11 @@ function evSendHtml() {
     return { t: `${c.titre} ${c.client_nom}`, c: [cb, `<strong>${esc(c.titre)}</strong><small>${esc(c.detail)}</small>`, esc(c.client_nom), D(c.date), c.montant != null ? `<span class="num">${E2(c.montant)}</span>` : "", st] };
   });
   const n = EV.sel.size;
+  const items = list.map((c, i) => ({ g: evGK(c), row: rows[i] }));
   return strip([["Prêts à envoyer", prets, "jamais envoyés, client avec e-mail"], ["Clients sans e-mail", sansMail, sansMail ? "à compléter dans la fiche" : "", sansMail ? "wn" : ""], ["Envois au total", EV.rows.length, ""]])
     + card("", evFilterBar(true) + searchBar("Rechercher un document ou un client…", `${list.length}`)
-      + `<div class="cb" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line2)">${btn("Tout sélectionner", "evAll", "", "", "o sm")}${btn("Désélectionner", "evNone", "", "", "o sm")}<span class="mut" id="evCount" style="margin-left:6px">${n} sélectionné${n > 1 ? "s" : ""}</span><span style="margin-left:auto">${btn(n ? `Envoyer (${n})` : "Envoyer", "evSendSel", "", "", n ? "" : "")}</span></div>`
-      + tbl(["", "Document", "Client", "Date", { h: "Montant TTC", r: 1 }, "Dans l'espace client"], rows, "Rien à envoyer avec ces filtres. Les devis, factures émises et fichiers rattachés à un client apparaissent ici."))
+      + `<div class="cb" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line2)">${btn("Tout sélectionner", "evAll", "", "", "o sm")}${btn("Désélectionner", "evNone", "", "", "o sm")}<span class="mut" id="evCount" style="margin-left:6px">${n} sélectionné${n > 1 ? "s" : ""}</span><span style="margin-left:auto">${btn(n ? `Envoyer (${n})` : "Envoyer", "evSendSel", "", "", "")}</span></div>`)
+    + evTables(items, ["", "Document", "Client", "Date", { h: "Montant TTC", r: 1 }, "Dans l'espace client"], "Rien à envoyer avec ces filtres. Les devis, factures émises et fichiers rattachés à un client apparaissent ici.", true)
     + `<p class="note">Le client reçoit le document dans son compte (même adresse e-mail que dans sa fiche) et peut le lire, le classer et l'archiver. Son espace est ouvert automatiquement au premier envoi.</p>`;
 }
 
@@ -80,9 +93,10 @@ function evHistoryHtml() {
   const lents = list.filter((r) => evStatut(r)[0] === "Envoyé" && now - new Date(r.envoye_at).getTime() > 7 * 864e5).length;
   const rows = list.map((r) => { const [s, k, at] = evStatut(r), c = clientOf(r.client_id) || {};
     return { act: "evOpen", id: r.id, t: `${r.titre} ${c.nom || ""}`, c: [evDT(r.envoye_at), `<strong>${esc(r.titre)}</strong><small>${EV_K[r.type]}${r.message ? " · avec message" : ""}</small>`, esc(c.nom || ""), r.montant_ttc != null ? `<span class="num">${E2(r.montant_ttc)}</span>` : "", `<span class="chip ${k}">${s}</span>${s !== "Envoyé" ? `<small>${evDT(at)}</small>` : ""}`] }; });
+  const items = list.map((r, i) => ({ g: evGKh(r), row: rows[i] }));
   return strip([["Envois", list.length, ""], ["Lus ou ouverts", lus, list.length ? Math.round((lus / list.length) * 100) + " %" : ""], ["Sans réaction > 7 j", lents, lents ? "à relancer" : "", lents ? "wn" : ""]])
-    + card("", evFilterBar(false) + searchBar("Rechercher un envoi ou un client…", `${list.length}`)
-      + tbl(["Envoyé le", "Document", "Client", { h: "Montant TTC", r: 1 }, "Statut"], rows, "Aucun envoi pour le moment. Utilisez l'onglet « À envoyer »."));
+    + card("", evFilterBar(false) + searchBar("Rechercher un envoi ou un client…", `${list.length}`))
+    + evTables(items, ["Envoyé le", "Document", "Client", { h: "Montant TTC", r: 1 }, "Statut"], "Aucun envoi pour le moment. Utilisez l'onglet « À envoyer ».", false);
 }
 
 /* ---------- Envoi ---------- */
@@ -145,6 +159,17 @@ const evActions = {
   evNone: () => { EV.sel.clear(); return render(true); },
   evSendSel: () => { if (!EV.sel.size) return toast("Cochez au moins un document.", "dn"); evConfirm([...EV.sel]); },
   evSendOne: (id, K) => evConfirm([K + ":" + id]),
+  evGrp: (g) => { const k = decodeURIComponent(g); evVisible().filter((c) => c.mail && evGK(c) === k).forEach((c) => EV.sel.add(c.key)); return render(true); },
+  evSendChoice: (id, K) => {
+    if (!guard()) return;
+    const d = byId(K === "devis" ? db.devis : db.factures, id); if (!d) return;
+    const c = clientOf(d.client_id) || {}, mail = (c.email || "").trim(), linkOk = K === "facture" || ["Brouillon", "Envoyé"].includes(d.statut);
+    modal(`Envoyer ${K === "devis" ? "le devis" : "la facture"} ${esc(d.numero || "")}`, `<div class="evch">
+      <button type="button" class="evopt" data-m="espace"${mail ? "" : " disabled"}><b>Dans l'espace client</b><span>${mail ? `Le document arrive dans le compte de ${esc(c.nom)} (${esc(mail)}), avec suivi : envoyé, lu, ouvert.` : "Ajoutez d'abord l'adresse e-mail du client dans sa fiche."}</span></button>
+      ${linkOk ? `<button type="button" class="evopt" data-m="lien"><b>Par lien ou e-mail</b><span>Crée une page sécurisée à copier ou à envoyer par e-mail. Le client n'a pas besoin de compte.</span></button>` : ""}</div>`, {
+      submit: false, cancel: "Fermer",
+      onMount: (m, api) => { m.querySelectorAll(".evopt").forEach((b) => (b.onclick = () => { api.close(); if (b.dataset.m === "espace") evConfirm([K + ":" + id]); else ACT[K === "devis" ? "devisSend" : "factureSend"](id); })); } });
+  },
   evOpen: (id) => evOpenRow(id),
   evForClient: (cid) => { EV.f = { type: "tout", client: cid, etat: "tous" }; ST.tab.envois = "envoyer"; go("envois"); },
 };

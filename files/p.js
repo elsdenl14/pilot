@@ -121,6 +121,18 @@ function optsTotal() {
   const el = document.getElementById("opttot"); if (el) el.textContent = `${eur(ttc)} TTC (${eur(ht)} HT)`;
 }
 async function optsSave() { if (OPTS && OPTS.options.length) await rpc("partage_options", { p_token: token, p_ids: optsChosen() }); }
+
+/* Le PDF est téléchargé puis affiché depuis la mémoire du navigateur : le stockage public l'interdit dans un cadre, et ce chemin marche aussi sur téléphone. */
+async function mountPdf() {
+  const w = document.getElementById("pdfw"); if (!w) return;
+  const nom = w.dataset.nom || "document";
+  try {
+    const r = await fetch(w.dataset.src, { cache: "no-store" }); if (!r.ok) throw new Error("pdf");
+    const url = URL.createObjectURL(new Blob([await r.arrayBuffer()], { type: "application/pdf" }));
+    w.innerHTML = `<iframe class="pdf" src="${url}" title="${esc(nom)}"></iframe><p class="row" style="margin:12px 0 0"><a class="btn o" href="${url}" target="_blank" rel="noopener">Ouvrir en plein écran</a></p><p class="mut tip">Sur téléphone, « Ouvrir en plein écran » affiche toutes les pages.</p>`;
+    const dl = document.getElementById("pdfdl"); if (dl) { dl.href = url; dl.hidden = false; }
+  } catch (x) { w.innerHTML = `<p class="mut">L'aperçu n'a pas pu se charger. <a href="${esc(w.dataset.src)}" target="_blank" rel="noopener">Ouvrir le PDF dans un nouvel onglet</a>.</p>`; }
+}
 async function show() {
   if (!/^[0-9a-f-]{36}$/i.test(token)) return fail("Ce lien n'est pas valide.");
   if (!CFG.url || /VOTRE/.test(CFG.url)) return fail("Le site n'est pas configuré.");
@@ -147,20 +159,30 @@ async function show() {
   const peut = isD && d.statut === "Envoyé" && !d.accepte_at && !d.refuse_at;
   OPTS = null;
   if (peut) { try { OPTS = await rpc("partage_options_get", { p_token: token }); } catch (x) { OPTS = null; } }
+  const unpaid = !isD && Number(d.reste) > 0.005, nomEnt = e.nom || "L'entreprise";
+  const cta = peut ? `<a class="btn" href="#rep">Répondre au devis</a>` : unpaid ? `<a class="btn" href="#reglement">Comment régler</a>` : "";
+  const tel = String(e.telephone || "").replace(/[^\d+]/g, "");
+  document.title = `${isD ? "Devis" : "Facture"} ${d.numero} · ${nomEnt}`;
   root.innerHTML = `
-    <div class="card top"><div><p class="mut" style="margin:0">${esc(e.nom || "")}</p><h1>${isD ? "Devis" : "Facture"} ${esc(d.numero)}</h1>
-      <p class="mut" style="margin:0">Pour ${esc(d.client)} · ${dt(d.date)}${!isD && d.echeance ? " · échéance " + dt(d.echeance) : ""}</p></div>
-      <div style="text-align:right"><div class="big">${eur(d.montant_ttc)}</div><div class="mut">TTC (${eur(d.montant_ht)} HT)</div></div></div>
-    <div class="card">${etat ? `<p style="margin:0 0 12px">${etat}</p>` : ""}
-      ${pdf ? `<iframe class="pdf" src="${esc(pdf)}" title="${esc(nom)}"></iframe><p class="row" style="margin:12px 0 0"><a class="btn o" href="${esc(pdf)}" target="_blank" rel="noopener" download="${esc(nom)}.pdf">Télécharger le PDF</a></p>` : `<p class="mut">Le PDF n'est pas disponible.</p>`}</div>
+    <header class="hd"><div class="hdin"><span class="co">${esc(nomEnt)}</span><span class="sec">Page sécurisée · aucune connexion requise</span></div></header>
+    <div class="wrap">
+    <section class="card hero"><div class="hl"><p class="kind">${isD ? "Devis" : "Facture"}${etat ? " " + etat : ""}</p><h1>${isD ? "Devis" : "Facture"} ${esc(d.numero)}</h1>
+      <p class="sub">Pour <b>${esc(d.client)}</b> · émis le ${dt(d.date)}${!isD && d.echeance ? " · échéance le " + dt(d.echeance) : ""}</p></div>
+      <div class="hr"><div class="big">${eur(d.montant_ttc)}</div><div class="mut">TTC · ${eur(d.montant_ht)} HT</div></div>
+      <div class="cta row">${cta}<a class="btn o" id="pdfdl" href="#" download="${esc(nom)}.pdf" hidden>Télécharger le PDF</a></div></section>
+    <section class="card"><h2>Le document</h2>${pdf ? `<div class="pdfw" id="pdfw" data-src="${esc(pdf)}" data-nom="${esc(nom)}"><p class="mut c">Chargement du document…</p></div>` : `<p class="mut">Le PDF n'est pas disponible.</p>`}</section>
     ${peut ? optsHtml(OPTS) : ""}
-    ${peut ? `<form class="card" id="rep"><h2>Votre réponse</h2><label>Votre nom (pour valider l'acceptation)<input name="nom" autocomplete="name" maxlength="120"></label>
+    ${peut ? `<form class="card" id="rep"><h2>Votre réponse</h2><p class="lead">Acceptez le devis en le signant, ou refusez-le. L'entreprise est prévenue immédiatement.</p><label>Votre nom (pour valider l'acceptation)<input name="nom" autocomplete="name" maxlength="120"></label>
       <div class="sigbox"><div class="sigh"><span>Votre signature</span><button type="button" class="lk" id="sigclr">Effacer</button></div><canvas id="sig" width="720" height="240" aria-label="Zone de signature : dessinez avec le doigt ou la souris"></canvas><p class="mut sigtip">Dessinez votre signature dans le cadre.</p></div>
       <label class="chk"><input type="checkbox" name="ok"> J'ai lu ce devis et je l'accepte. Cette signature électronique a valeur d'accord.</label>
       <div class="row"><button class="btn" data-a="ok" type="submit">Signer et accepter le devis</button><button class="btn dn" data-a="ko" type="button">Refuser</button></div>
       <p class="mut" style="font-size:13px;margin:10px 0 0">${esc(e.nom || "L'entreprise")} est prévenue immédiatement. Sont conservés avec votre signature : la date et l'heure, et l'empreinte numérique du document que vous avez consulté.</p><p class="er" role="alert"></p></form>` : ""}
+    <div id="reglement">
     ${!isD && rg ? payBlock(rg) : (!isD && (e.iban) && Number(d.reste) > 0.005 ? `<div class="card"><h2>Règlement par virement</h2><dl><dt>IBAN</dt><dd>${esc(e.iban)}</dd>${e.bic ? `<dt>BIC</dt><dd>${esc(e.bic)}</dd>` : ""}<dt>Référence</dt><dd>${esc(nom)}</dd></dl></div>` : "")}
-    <div class="card"><h2>Contact</h2><p class="mut" style="margin:0">${esc(e.nom || "")}${e.telephone ? " · " + esc(e.telephone) : ""}${e.email ? ` · <a href="mailto:${esc(e.email)}">${esc(e.email)}</a>` : ""}</p></div>`;
+    </div>
+    <section class="card contact"><h2>Une question ?</h2><p class="who"><b>${esc(nomEnt)}</b></p><div class="row">${tel ? `<a class="btn o" href="tel:${esc(tel)}">Appeler ${esc(e.telephone)}</a>` : ""}${e.email ? `<a class="btn o" href="mailto:${esc(e.email)}">Écrire à ${esc(e.email)}</a>` : ""}${!tel && !e.email ? `<span class="mut">Les coordonnées ne sont pas renseignées.</span>` : ""}</div></section>
+    <p class="foot">Document partagé avec Pilot, logiciel de gestion pour le BTP.</p></div>`;
+  mountPdf();
   if (rg) wirePay(rg);
   document.getElementById("optcard")?.addEventListener("change", optsTotal); optsTotal();
   const f = document.getElementById("rep");
@@ -229,13 +251,14 @@ async function showPv() {
       <div style="text-align:right"><span class="badge ${d.type === "Refusée" ? "dn" : d.type === "Sans réserve" ? "ok" : ""}">${d.type === "Sans réserve" ? "Sans réserve" : d.type === "Avec réserves" ? "Avec réserves" : "Réception refusée"}</span></div></div>
     <div class="card">${signed ? `<p style="margin:0 0 12px"><span class="badge ok">Signé le ${dt(d.signe_at)} par ${esc(d.signataire_nom)}</span></p>` : ""}
       ${res.length ? `<h2>Réserves</h2><ol style="margin:0 0 12px 18px;padding:0">${res.map((r) => `<li>${esc(r.description)}${r.localisation ? " <span class='mut'>(" + esc(r.localisation) + ")</span>" : ""}${r.levee ? " <span class='badge ok'>levée</span>" : ""}</li>`).join("")}</ol>${d.delai_levee ? `<p class="mut" style="margin:0 0 12px">À lever avant le ${dt(d.delai_levee)}.</p>` : ""}` : ""}
-      ${pdf ? `<iframe class="pdf" src="${esc(pdf)}" title="Procès-verbal"></iframe><p class="row" style="margin:12px 0 0"><a class="btn o" href="${esc(pdf)}" target="_blank" rel="noopener" download="${esc(d.numero || "pv")}.pdf">Télécharger le PDF</a></p>` : ""}</div>
+      ${pdf ? `<div class="pdfw" id="pdfw" data-src="${esc(pdf)}" data-nom="${esc("pv-" + (d.numero || ""))}"><p class="mut c">Chargement du document…</p></div>` : ""}</div>
     ${!signed ? `<form class="card" id="rep"><h2>Signer le procès-verbal</h2><label>Votre nom<input name="nom" autocomplete="name" maxlength="120"></label>
       <div class="sigbox"><div class="sigh"><span>Votre signature</span><button type="button" class="lk" id="sigclr">Effacer</button></div><canvas id="sig" width="720" height="240" aria-label="Zone de signature : dessinez avec le doigt ou la souris"></canvas><p class="mut sigtip">Dessinez votre signature dans le cadre.</p></div>
       <label class="chk"><input type="checkbox" name="ok"> J'ai lu ce procès-verbal et je le signe. Cette signature électronique a valeur d'accord.</label>
       <div class="row"><button class="btn" type="submit">Signer le procès-verbal</button></div>
       <p class="mut" style="font-size:13px;margin:10px 0 0">${esc(e.nom || "L'entreprise")} est prévenue immédiatement. Sont conservés avec votre signature : la date et l'heure, et l'empreinte numérique du document consulté.</p><p class="er" role="alert"></p></form>` : ""}
     <div class="card"><h2>Contact</h2><p class="mut" style="margin:0">${esc(e.nom || "")}${e.telephone ? " · " + esc(e.telephone) : ""}${e.email ? ` · <a href="mailto:${esc(e.email)}">${esc(e.email)}</a>` : ""}</p></div>`;
+  mountPdf();
   const f = document.getElementById("rep");
   if (!f) return;
   const er = f.querySelector(".er"), cv = f.querySelector("#sig"), cx = cv.getContext("2d");
