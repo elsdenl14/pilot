@@ -110,6 +110,7 @@ const ACT = {
   ...docActions,
   ...(typeof cpActions !== "undefined" ? cpActions : {}),
   ...(typeof exActions !== "undefined" ? exActions : {}),
+  ...(typeof evActions !== "undefined" ? evActions : {}),
   ...(typeof rgActions !== "undefined" ? rgActions : {}),
   ...(typeof ovActions !== "undefined" ? ovActions : {}),
   ...(typeof signatureActions !== "undefined" ? signatureActions : {}),

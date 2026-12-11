@@ -143,6 +143,7 @@ async function docDetail(K, id) {
     if (d.statut === "Accepté" && db.v8 && fxResteDevis(d) > 0.5) actions += btn(nl ? "Facturer la suite" : "Facturer en plusieurs fois", "fxBilling", id, "", "o w");
     if (!nl && d.statut !== "Refusé") actions += btn("Transformer en facture", "devisToFacture", id, "", "o w");
     if (d.statut === "Brouillon" || d.statut === "Envoyé") actions += btn(d.statut === "Brouillon" ? "Envoyer au client" : "Lien client", "devisSend", id, "", "o w");
+    if (d.statut !== "Refusé" && d.statut !== "Annulée" && typeof evActions !== "undefined") actions += btn("Dans son espace", "evSendOne", id, "devis", "o w");
     if (d.statut === "Brouillon") actions += btn("Modifier", "devisEdit", id, "", "o w");
     if (d.statut === "Envoyé") actions += btn("Marquer accepté", "devisStatut", id, "Accepté", "o w") + btn("Refusé", "devisStatut", id, "Refusé", "o w");
     actions += btn("Dupliquer", "devisDup", id, "", "o w");
@@ -154,6 +155,7 @@ async function docDetail(K, id) {
       if (d.reste > 0 && d.statut !== "Annulée") actions += btn("Enregistrer un paiement", "payNew", id, "", "w");
       if (db.v8 && d.statut !== "Annulée" && !fxIsAvoir(d)) actions += btn("Créer un avoir", "fxAvoir", id, "", "o w");
       if (d.statut !== "Annulée") actions += btn("Envoyer au client", "factureSend", id, "", "o w");
+      if (d.statut !== "Annulée" && typeof evActions !== "undefined") actions += btn("Dans son espace", "evSendOne", id, "facture", "o w");
       if (d.statut !== "Annulée" && db.v7) actions += btn("Facture électronique", "efOpen", id, "", "o");
       if (d.statut_affiche === "En retard" && !db.v9) actions += btn("Relancer", "factureRelance", id, "", "o w");
       if (d.statut === "Envoyée" && !d.paye) actions += btn("Annuler", "factureAnnuler", id, "", "dn-o w");

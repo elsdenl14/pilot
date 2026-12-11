@@ -66,7 +66,7 @@ function clientPortalCard(cid) {
   return card("Espace client", `<div class="cb">${on ? `<p style="margin:0 0 8px"><span class="chip ok">Accès ouvert</span> pour <b>${esc(c.email || "(e-mail manquant)")}</b></p>
     <p class="mut" style="margin:0 0 10px">Le client crée son compte avec cette adresse e-mail. Ce qu'il voit de votre entreprise :</p>
     <div style="display:flex;gap:14px;flex-wrap:wrap;margin-bottom:10px">${ck("voir_devis", "Devis envoyés")}${ck("voir_factures", "Factures")}${ck("voir_chantiers", "Chantiers")}${ck("voir_documents", "Documents partagés")}</div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">${inv}${btn("Fermer l'accès", "pcRevoke", p.id, "", "dn-o sm w")}</div>`
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${inv}${typeof evActions !== "undefined" ? btn("Envoyer des documents", "evForClient", cid, "", "o sm w") : ""}${btn("Fermer l'accès", "pcRevoke", p.id, "", "dn-o sm w")}</div>`
     : `<p style="margin:0 0 10px"><span class="chip dn">Accès fermé</span> Le client ne voit plus votre entreprise dans son espace.</p>${btn("Rouvrir l'accès", "pcRenew", p.id, "", "w")}`}
     <p class="note" style="margin:10px 0 0">Seuls les devis envoyés, les factures émises, les chantiers et les documents que vous cochez « visibles » apparaissent. Dans les documents du client, cochez « Visible dans l'espace du client » pour partager un fichier (bon de livraison, plan, photo…).</p></div>`);
 }

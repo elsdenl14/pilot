@@ -85,6 +85,7 @@ const DOMAINS = [
   { id: "documents", label: "Documents", icon: "d_documents", items: [
     ["documents", "Centre documentaire", "fichiers pièces centre documentaire"],
     ["mails", "Messagerie", "emails gmail"],
+    ["envois", "Envois clients", "espace client envoyer devis factures documents lot historique réception"],
     ["liens", "Liens partagés", "suivi consultation", 1]
   ] },
   { id: "admin", label: "Administration", icon: "d_admin", bottom: true, items: [
