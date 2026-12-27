@@ -83,7 +83,10 @@ function chDashHtml(c) {
       ${kpi("Heures prévues / réalisées", d.hPrev ? `${hn(d.hReal)} <em>/ ${hn(d.hPrev)}</em>` : hn(d.hReal), d.hPrev ? `${ph} % des heures prévues` : "heures prévues non définies", d.hPrev ? dashBar(ph) : "", d.hPrev && d.hReal > d.hPrev ? "dn" : "")}
       ${kpi("Reste à facturer", d.base ? E(d.reste) : "-", d.base ? `${d.factPct} % facturé sur ${E(d.base)} · avancement ${d.avance} %` : "montant du marché non défini", d.base ? dashBar(d.factPct) : "")}
       ${marges ? kpi("Rentabilité globale", d.verdict.p !== null ? `${d.verdict.p} %` : "-", `<span class="chip ${d.verdict.c}">${d.verdict.l}</span> ${d.factureHT ? "marge nette sur facturé" : "marge prévue sur marché"}`) : hid}
-    </div></div>`;
+    </div>${marges && d.factureHT ? `<details class="mcalc"><summary>Comment la marge est calculée</summary><div class="mut" style="padding:8px 2px;line-height:1.6">
+      <div>Marge brute = facturé HT (${E(d.factureHT)}) − coûts directs réels (${E(d.couts)}) = <b>${E(d.margeBrute)}</b> (${d.pctBrute} %)</div>
+      <div>Marge nette = marge brute − frais généraux alloués (${E(d.fraisAlloues)}, soit ${Math.round(d.oh.rate * 100)} % du chiffre d'affaires) = <b>${E(d.margeNette)}</b> (${d.pctNette} %)</div>
+      <div>Les coûts directs sont les dépenses réelles rattachées au chantier (achats, main-d'œuvre, sous-traitance) telles que Pilot les calcule. Seules les factures émises comptent dans le facturé : un acompte facturé avant les travaux améliore donc la marge apparente, et une facture d'avoir la réduit.</div></div></details>` : ""}</div>`;
 }
 function chDashMini(c) {
   const d = chDashData(c), marges = typeof permOk !== "function" || permOk("marges");

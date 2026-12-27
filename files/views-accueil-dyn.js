@@ -51,3 +51,15 @@ function homeActu() {
   const rows = it.slice(0, 8).map((x) => `<div class="row${x.go ? " lnk" : ""}"${x.go ? ` data-go="${x.go}" style="cursor:pointer"` : ""}><div><b>${esc(x.t)}</b><small>${esc(x.s || "")}${x.s ? " · " : ""}${acdAgo(x.at)}</small></div><span class="chip ${x.k}">${{ ok: "Bonne nouvelle", dn: "À noter", ac: "Info" }[x.k]}</span></div>`).join("");
   return card("Actualité", rows || `<p class="emp" style="padding:16px 18px;margin:0;color:var(--mut)">Rien de nouveau ces 30 derniers jours. Les acceptations de devis, paiements et documents lus par vos clients apparaîtront ici.</p>`);
 }
+
+/* « Nouveautés » : encart unique, masquable, qui présente les ajouts récents. Une fois fermé, il ne revient que pour une nouvelle version (NOUV.v). */
+const NOUV = { v: "2026-12", items: [
+  ["Envoi par SMS et WhatsApp", "Dans « Envoyer au client », deux boutons préparent le message avec le lien de la page client."],
+  ["Marge expliquée", "Sur chaque chantier, « Comment la marge est calculée » détaille le calcul brute et nette."],
+  ["Import de bordereaux", "DPGF, DQE et BPU s'importent depuis Marchés ; la dictée de devis est dans l'éditeur de devis."],
+] };
+function homeNouveautes() {
+  if (prefGet("nouv:seen", "") === NOUV.v) return "";
+  return `<div class="acc-full">${card("Nouveautés", `<ul style="margin:0;padding:12px 18px 14px 34px;line-height:1.6">${NOUV.items.map((i) => `<li><b>${esc(i[0])}</b> : ${esc(i[1])}</li>`).join("")}</ul>`, btn("Masquer", "nouvClose", "", "", "o"))}</div>`;
+}
+const acdActions = { nouvClose: async () => { try { await prefSet("nouv:seen", NOUV.v); } catch (e) {} render(true); } };

@@ -104,6 +104,7 @@ async function del(table, id, msg, after, done = "Supprimé.") {
 /* ---------- Actions (data-act) ---------- */
 const ACT = {
   glassSet: (_v, _a, el) => setGlass(!!el.checked),
+  ...(typeof acdActions !== "undefined" ? acdActions : {}),
   ...(typeof achatActions !== "undefined" ? achatActions : {}),
   ...(typeof fileActions !== "undefined" ? fileActions : {}),
   ...(typeof banqueActions !== "undefined" ? banqueActions : {}),

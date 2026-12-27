@@ -553,6 +553,13 @@ function mailFor(K, d, link) {
     : `Bonjour,\n\nVeuillez trouver votre facture ${d.numero} d'un montant de ${E2(d.montant_ttc)} TTC, à régler avant le ${D(d.echeance)}.\nVous pouvez la consulter et la télécharger ici : ${link}\n\nCordialement,\n${e.nom || ""}`;
   return `mailto:${encodeURIComponent(c.email || "")}?subject=${encodeURIComponent(sujet)}&body=${encodeURIComponent(corps)}`;
 }
+/* Boutons SMS / WhatsApp : simples liens, le message est préparé et le client reçoit le lien de la page publique (aucun service tiers). */
+function shareMsgBtns(K, d, c, link) {
+  const tel = String(c.telephone || "").replace(/[^\d+]/g, ""); if (!tel) return "";
+  const msg = `Bonjour, voici ${K === "devis" ? "votre devis" : "votre facture"} ${d.numero} (${E2(d.montant_ttc)} TTC) : ${link}`;
+  const wa = tel.replace(/^\+/, "").replace(/^00/, "").replace(/^0(\d{9})$/, "33$1");
+  return `<a class="btn o" href="sms:${tel}?&body=${encodeURIComponent(msg)}">SMS</a><a class="btn o" href="https://wa.me/${wa}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">WhatsApp</a>`;
+}
 function showShare(K, id, token) {
   const k = KD[K], d = byId(db[k.list], id), link = shareLink(token), c = clientOf(d.client_id) || {};
   const api = modal(`${k.label} ${esc(d.numero)} : lien client`, `<div class="sharebox">
@@ -560,7 +567,7 @@ function showShare(K, id, token) {
       <div class="lnk-in"><input type="text" readonly value="${esc(link)}" id="shl"><button type="button" class="btn o" id="cpl">Copier le lien</button></div>
       ${c.email ? "" : `<p class="badge-warn" style="margin:0">Ce client n'a pas d'adresse email : ajoutez-la dans sa fiche pour préremplir le message.</p>`}
     </div>
-    <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><a class="btn o" href="${esc(link)}" target="_blank" rel="noopener">Voir la page client</a>${db.v10 ? btn(gmOn() ? "Envoyer avec Gmail" : "Écrire l'email", "mlSendDocAct", id, K + ":" + token) : `<a class="btn" href="${mailFor(K, d, link)}">Écrire l'email</a>`}</div>`, { submit: false, noFocus: true });
+    <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap"><a class="btn o" href="${esc(link)}" target="_blank" rel="noopener">Voir la page client</a>${shareMsgBtns(K, d, c, link)}${db.v10 ? btn(gmOn() ? "Envoyer avec Gmail" : "Écrire l'email", "mlSendDocAct", id, K + ":" + token) : `<a class="btn" href="${mailFor(K, d, link)}">Écrire l'email</a>`}</div>`, { submit: false, noFocus: true });
   $("#cpl", api.el).onclick = async () => { try { await navigator.clipboard.writeText(link); toast("Lien copié.", "ok"); } catch (e) { $("#shl", api.el).select(); } };
 }
 async function docRelance(K, id) {

@@ -195,7 +195,7 @@ V.home = () => {
   const d = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
   return page("Bonjour", `${d.charAt(0).toUpperCase() + d.slice(1)}. Voici ce qui demande une décision.`,
     btn("Personnaliser", "homeCustom", "", "", "o") + (permOk("ventes") ? btn("Nouveau devis", "devisNew", "", "", "w") + btn("Nouvelle facture", "factureNew", "", "", "o w") : ""),
-    `${full.map((x) => `<div class="acc-full">${x.h}</div>`).join("")}<div class="acc-grid">${rest.map((x) => `<div class="acc-w" data-w="${x.id}">${x.h}</div>`).join("")}</div>`);
+    `${typeof homeNouveautes === "function" ? homeNouveautes() : ""}${full.map((x) => `<div class="acc-full">${x.h}</div>`).join("")}<div class="acc-grid">${rest.map((x) => `<div class="acc-w" data-w="${x.id}">${x.h}</div>`).join("")}</div>`);
 };
 function homeCustom() {
   const lay = homeLayout(), st = { order: [...lay.order], hidden: new Set(lay.hidden) };
