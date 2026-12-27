@@ -304,11 +304,13 @@ function chantierForm(c, preClient) {
         date_debut: v.date_debut || null, date_fin: v.date_fin || null, notes: v.notes || null };
       if (c && "avancement" in c && v.avancement !== undefined && v.avancement !== "") row.avancement = Math.max(0, Math.min(100, Math.round(parseNum(v.avancement) || 0)));
       if (row.date_debut && row.date_fin && row.date_fin < row.date_debut) throw new Error("La date de fin ne peut pas précéder le début.");
+      let nid = null;
       if (c) await q(sb.from("chantiers").update(row).eq("id", c.id));
-      else await q(sb.from("chantiers").insert(row));
+      else { const ins = await q(sb.from("chantiers").insert(row).select("id").single()); nid = ins && ins.id; }
       api.close();
       toast(c ? "Chantier modifié." : "Chantier créé.", "ok");
       await refresh();
+      if (!c && nid && typeof demSuite === "function") demSuite("chantier", nid);
     },
   });
 }
@@ -374,6 +376,7 @@ function clientForm(c) {
       toast(c ? "Client modifié." : "Client créé.", "ok");
       await refresh();
       if (!c && parseHash().name === "clients") go("clients/" + id);
+      if (!c && typeof demSuite === "function") demSuite("client", id);
     },
   });
 }

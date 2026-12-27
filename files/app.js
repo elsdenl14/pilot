@@ -75,7 +75,7 @@ function togglePop(pop, btnSel, html) {
   $(btnSel).setAttribute("aria-expanded", String(!el.hidden));
   if (!el.hidden) el.innerHTML = html();
 }
-const userMenu = () => `<div class="mi who">${esc(email)}</div><button class="mi" data-go="params">${svg(ic.params)}Paramètres</button><button class="mi" data-act="logout">${svg(ic.out)}Se déconnecter</button>`;
+const userMenu = () => `<div class="mi who">${esc(email)}</div><button class="mi" data-act="demShow">${svg(ic.home)}Premiers pas</button><button class="mi" data-act="tourStart">${svg(ic.search)}Visite guidée</button><button class="mi" data-go="params">${svg(ic.params)}Paramètres</button><button class="mi" data-act="logout">${svg(ic.out)}Se déconnecter</button>`;
 
 /* ---------- Notifications ---------- */
 async function notifOpen(id) {
@@ -152,6 +152,7 @@ const ACT = {
   ...(typeof societesActions !== "undefined" ? societesActions : {}),
   ...(typeof persoActions !== "undefined" ? persoActions : {}),
   ...(typeof carteActions !== "undefined" ? carteActions : {}),
+  ...(typeof demarrageActions !== "undefined" ? demarrageActions : {}),
   tab: (id, arg) => { ST.tab[id] = arg; return render(true); },
   period: (id, arg) => { ST.period = arg; return render(true); },
   gran: (id, arg) => { ST.gran = arg; return render(true); },

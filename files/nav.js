@@ -106,7 +106,7 @@ function navDomainOf(page) {
 }
 const navVisible = (d) => d.items.filter((i) => navOk(i[0]));
 /* entrées du menu latéral : les « onglets seulement » restent dans la barre de sous-pages */
-const navSideItems = (d) => navVisible(d).filter((i) => !i[3] || !navOk(NAV_ALIAS[i[0]] || "")); // un onglet dont la page parente est interdite au profil est promu dans le menu
+const navSideItems = (d) => navVisible(d).filter((i) => (!i[3] || !navOk(NAV_ALIAS[i[0]] || "")) && (typeof demNavKeep !== "function" || demNavKeep(i[0]))); // un onglet dont la page parente est interdite au profil est promu dans le menu
 
 /* ---------- Menu latéral ---------- */
 const navOpenGet = () => { try { return JSON.parse(localStorage.getItem("pilot-nav-open") || "null"); } catch (e) { return null; } };
@@ -129,7 +129,7 @@ function navSideHtml() {
   };
   const main = DOMAINS.filter((d) => !d.bottom).map(one).join("");
   const bottom = DOMAINS.filter((d) => d.bottom).map(one).join("");
-  return main + `<div class="sp"></div>` + bottom;
+  return main + `<div class="sp"></div>` + bottom + (typeof demNavToggleHtml === "function" ? demNavToggleHtml() : "");
 }
 function navMark() {
   const r = parseHash(), key = NAV_ALIAS[r.name] || r.name, dom = navDomainOf(r.name);

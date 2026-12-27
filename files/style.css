@@ -1314,3 +1314,36 @@ body.sp-resizing iframe, body.sp-resizing canvas { pointer-events: none; }
 .evopt b { font-weight: 650; }
 .evopt span { color: var(--mut); font-size: 13.5px; }
 .evopt:disabled { opacity: .6; cursor: default; }
+
+/* ---------- Prise en main (views-demarrage.js) ---------- */
+.dem { background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--acc); border-radius: 10px; padding: 16px 18px; margin: 0 0 16px; }
+.dem .dh2 { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.dem h2 { margin: 0 0 2px; font-size: 16px; }
+.dem p { margin: 0; color: var(--mut); font-size: 13px; }
+.dem .bar { height: 6px; background: var(--line2); border-radius: 3px; margin: 12px 0 8px; overflow: hidden; }
+.dem .bar i { display: block; height: 100%; background: var(--acc); border-radius: 3px; transition: width .3s; }
+.dem ol { list-style: none; margin: 0; padding: 0; }
+.dem li { display: flex; align-items: center; gap: 12px; padding: 9px 4px; border-top: 1px solid var(--line2); }
+.dem li:first-child { border-top: 0; }
+.dem .ck { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); display: grid; place-items: center; font-size: 13px; font-weight: 700; color: var(--on-acc); }
+.dem li.ok .ck { background: var(--ok); border-color: var(--ok); }
+.dem li.nx .ck { border-color: var(--acc); }
+.dem .tx { flex: 1; min-width: 0; }
+.dem .tx b { display: block; font-size: 13.5px; font-weight: 600; }
+.dem li.ok .tx b { color: var(--mut); text-decoration: line-through; font-weight: 500; }
+.dem .tx small { display: block; color: var(--mut); font-size: 12px; margin-top: 1px; }
+@media (max-width: 640px) { .dem li { flex-wrap: wrap; } .dem li .btn { margin-left: 34px; } }
+.demcta { margin-top: 12px; }
+.nav.demtg { margin: 6px 8px 10px; justify-content: center; font-size: 12px; color: var(--mut); border: 1px dashed var(--line); border-radius: 8px; width: auto; }
+.demtour { position: fixed; inset: 0; z-index: 9000; }
+.demtour .spot { position: fixed; border-radius: 8px; box-shadow: 0 0 0 9999px rgba(10, 18, 30, .55); transition: all .25s; pointer-events: none; }
+.demtour .pop { position: fixed; background: var(--panel); color: var(--tx); border-radius: 10px; padding: 14px 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
+.demtour .pop small { color: var(--faint); font-size: 11px; }
+.demtour .pop b { display: block; font-size: 15px; margin: 2px 0 4px; }
+.demtour .pop p { margin: 0 0 12px; font-size: 13px; color: var(--mut); line-height: 1.45; }
+.demtour .ft { display: flex; justify-content: space-between; gap: 8px; }
+#demsuite { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 8000; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 26px rgba(0, 0, 0, .25); padding: 10px 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; max-width: calc(100vw - 24px); }
+#demsuite span { font-weight: 600; font-size: 13px; margin-right: 2px; }
+#demsuite .x { background: none; border: 0; font-size: 20px; line-height: 1; color: var(--mut); cursor: pointer; padding: 0 4px; }
+@media (prefers-reduced-motion: reduce) { .dem .bar i, .demtour .spot { transition: none; } }
+.compact .nav.demtg { display: none; }
