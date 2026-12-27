@@ -127,6 +127,13 @@ function ribRecent(days = 30) {
   const lim = new Date(Date.now() - days * 864e5).toISOString();
   return (db.ribj || []).filter((x) => x.created_at >= lim && x.source !== "fournisseur");
 }
+function sparkSvg(v, cls) {
+  const col = cls === "dn" ? "var(--dn)" : cls === "up" ? "var(--ok)" : "var(--acc)";
+  if (!v || v.length < 2) return `<svg class="spk" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="20" x2="100" y2="20" stroke="var(--line)" stroke-width="1.5"/></svg>`;
+  const mn = Math.min(...v), mx = Math.max(...v), r = mx - mn || 1;
+  const p = v.map((y, i) => `${(i / (v.length - 1) * 100).toFixed(1)},${(20 - ((y - mn) / r) * 16).toFixed(1)}`);
+  return `<svg class="spk" viewBox="0 0 100 24" preserveAspectRatio="none" aria-hidden="true"><polyline points="${p.join(" ")}" fill="none" stroke="${col}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
+}
 function homeWidget(id, c) {
   const t = c.t;
   if (id === "kpi") {
@@ -135,14 +142,17 @@ function homeWidget(id, c) {
     if (permOk("ventes")) it.push(["À encaisser", E(c.enc), c.encR ? `dont ${E(c.encR)} en retard` : "rien en retard", ""]);
     if (permOk("achats")) it.push(["À payer aux fournisseurs", E(sum(c.aPayer, (d) => d.montant_ttc)), `${c.aPayer.length} facture${c.aPayer.length > 1 ? "s" : ""}`]);
     if (permOk("ventes")) it.push(["CA du mois (HT)", E(c.caM), c.evo === null ? "pas de mois précédent" : `${c.evo >= 0 ? "+" : ""}${c.evo} % par rapport au mois précédent`, c.evo > 0 ? "up" : ""]);
-    return it.length ? strip(it) : "";
+    if (!it.length) return "";
+    let s = []; try { s = typeof finSeries === "function" && permOk("banque") ? finSeries(12) : []; } catch (e) { s = []; }
+    const spark = { "Trésorerie estimée": s.map((x) => x.cum), "CA du mois (HT)": s.map((x) => x.ca), "À payer aux fournisseurs": s.map((x) => x.out) };
+    return `<div class="kpc-row">${it.map(([l, v, sub, cls = ""]) => `<div class="kpc"><small>${l}</small><b class="num ${cls}">${v}</b><span class="${cls}">${sub || ""}</span>${sparkSvg(spark[l] || [], cls)}</div>`).join("")}</div>`;
   }
   if (id === "risques") return typeof homeRisques === "function" ? homeRisques(c) : "";
   if (id === "actu") return typeof homeActu === "function" ? homeActu() : "";
   if (id === "finance") return permOk("banque") && typeof homeFinance === "function" ? homeFinance() : "";
   if (id === "atraiter") {
     const pr = c.pr, n = { u: pr.filter((p) => p.lv === "u").length, i: pr.filter((p) => p.lv === "i").length, s: pr.filter((p) => p.lv === "s").length };
-    return card("À traiter", pr.length ? pr.map(prioRow).join("") : `<div class="allgood"><b>Rien d'urgent.</b>Aucune facture en retard, aucun devis à relancer.</div>`,
+    return card("Décisions urgentes", pr.length ? pr.slice(0, 6).map(prioRow).join("") : `<div class="allgood"><b>Rien d'urgent.</b>Aucune facture en retard, aucun devis à relancer.</div>`,
       pr.length ? `<div class="sum-lv"><span><b>${n.u}</b> urgent${n.u > 1 ? "s" : ""}</span><span><b>${n.i}</b> important${n.i > 1 ? "s" : ""}</span><span><b>${n.s}</b> à suivre</span></div>` : "");
   }
   if (id === "echeances") {
@@ -191,11 +201,12 @@ V.home = () => {
   const lay = homeLayout(), ribOn = ribRecent().length > 0;
   const shown = lay.order.filter((id) => !lay.hidden.includes(id) || (id === "rib" && ribOn));
   const html = shown.map((id) => ({ id, h: homeWidget(id, c) })).filter((x) => x.h);
-  const full = html.filter((x) => x.id === "kpi" || x.id === "finance").sort((a, b) => (a.id === "kpi" ? -1 : 1) - (b.id === "kpi" ? -1 : 1)), rest = html.filter((x) => x.id !== "kpi" && x.id !== "finance");
+  const SIDE = ["atraiter", "chantiers"], side = html.filter((x) => SIDE.includes(x.id));
+  const full = html.filter((x) => x.id === "kpi" || x.id === "finance").sort((a, b) => (a.id === "kpi" ? -1 : 1) - (b.id === "kpi" ? -1 : 1)), rest = html.filter((x) => x.id !== "kpi" && x.id !== "finance" && !SIDE.includes(x.id));
   const d = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
   return page("Bonjour", `${d.charAt(0).toUpperCase() + d.slice(1)}. Voici ce qui demande une décision.`,
     btn("Personnaliser", "homeCustom", "", "", "o") + (permOk("ventes") ? btn("Nouveau devis", "devisNew", "", "", "w") + btn("Nouvelle facture", "factureNew", "", "", "o w") : ""),
-    `${typeof homeNouveautes === "function" ? homeNouveautes() : ""}${full.map((x) => `<div class="acc-full">${x.h}</div>`).join("")}<div class="acc-grid">${rest.map((x) => `<div class="acc-w" data-w="${x.id}">${x.h}</div>`).join("")}</div>`);
+    `<div class="acc2${side.length ? "" : " nosd"}"><div class="acc-main">${typeof homeNouveautes === "function" ? homeNouveautes() : ""}${full.map((x) => `<div class="acc-full">${x.h}</div>`).join("")}<div class="acc-grid">${rest.map((x) => `<div class="acc-w" data-w="${x.id}">${x.h}</div>`).join("")}</div></div>${side.length ? `<div class="acc-rail"><h2>Actions &amp; Chantiers</h2>${side.map((x) => `<div class="acc-w" data-w="${x.id}">${x.h}</div>`).join("")}</div>` : ""}</div>`);
 };
 function homeCustom() {
   const lay = homeLayout(), st = { order: [...lay.order], hidden: new Set(lay.hidden) };
