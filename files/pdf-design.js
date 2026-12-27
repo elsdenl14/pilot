@@ -245,6 +245,20 @@ const PilotDesign = (() => {
           void r;
         }
       }
+      // ---- Positions exactes (en points depuis le bord de la page) : le rythme vertical et les largeurs du design sont repris ----
+      const P = {};
+      if (cliSeg) P.client = { x: Math.round(cliSeg.x0), y: Math.round(cliSeg.y - cliSeg.size) };
+      if (metaSeg) {
+        const rows = segs.filter((s) => s.y >= metaSeg.y - 3 && s.y < metaSeg.y + 80 && (hy ? s.y < hy - 10 : true) && (L.dates === "left" ? s.cx < A4W / 2 : s.cx >= A4W / 2) && s !== titleSeg);
+        if (rows.length) P.dates = { x0: Math.round(Math.min(...rows.map((r) => r.x0))), x1: Math.round(Math.max(...rows.map((r) => r.x1))), y: Math.round(metaSeg.y - metaSeg.size) };
+      }
+      if (hy) P.tableau = { y: Math.round(out.tableau && out.tableau.enteteFond ? hy - (out.tableau.enteteH || 20) * 0.7 : hy - 12), x0: Math.round(tl), x1: Math.round(tr) };
+      if (totRef && hy) {
+        const first = segs.filter((s) => s.y > hy + 10 && /^(total|tva|net|sous-total|remise)/i.test(s.s.trim()) && (L.totaux === "left" ? s.x0 < A4W * 0.5 : s.x0 >= A4W * 0.4))[0] || totRef;
+        const rows = segs.filter((s) => s.y >= first.y - 2 && s.y <= totRef.y + 2 && (L.totaux === "left" ? s.cx < A4W * 0.55 : s.cx > A4W * 0.4));
+        if (rows.length) P.totaux = { x0: Math.round(Math.min(...rows.map((r) => r.x0))), x1: Math.round(Math.max(...rows.map((r) => r.x1))) };
+      }
+      out.positions = P;
       out.disposition = L;
 
       // ---- Colonnes ----

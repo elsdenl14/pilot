@@ -75,10 +75,15 @@ async function load() {
   db.ent = en || { nom: "", pdf_reglages: {}, tva_regime: "encaissements", tresorerie_initiale: 0, delai_paiement_jours: 30 };
   db.ent.tresorerie_initiale = Number(db.ent.tresorerie_initiale || 0);
   db.ent.pdf_reglages ||= {};
+  // Les blocs facultatifs sont indépendants : ils sont chargés en parallèle (au lieu d'une file d'attente de 20 requêtes les unes après les autres)
+  const tasks = [];
+  tasks.push((async () => {
   try {
     db.echeances = await q(sb.from("facture_echeances").select("*").order("position"));
     db.echeances.forEach((e) => nz(e, ["montant"]));
   } catch (e) { db.echeances = []; }
+  })());
+  tasks.push((async () => {
   // v5 : fournisseurs, budgets par chantier, achats (facultatif tant que migration_v5.sql n'est pas lancée)
   try {
     const [fo, bu, ac5] = await Promise.all([
@@ -91,6 +96,8 @@ async function load() {
     ac5.forEach((a) => nz(a, ["montant_ht", "montant_tva"]));
     db.fournisseurs = fo; db.budgets = bu; db.achats = ac5; db.v5 = true; db.v5err = "";
   } catch (e) { db.fournisseurs = []; db.budgets = []; db.achats = []; db.v5 = false; db.v5err = e?.message || String(e); }
+  })());
+  tasks.push((async () => {
   // v6 : documents déposés, comptes et opérations bancaires (facultatif tant que migration_v6.sql n'est pas lancée)
   db.bkSug = null;
   try {
@@ -109,6 +116,8 @@ async function load() {
     tx.forEach((t) => nz(t, ["montant"]));
     db.documents = dcs; db.comptes = cps; db.bankTx = tx; db.v6 = true; db.v6err = "";
   } catch (e) { db.documents = []; db.comptes = []; db.bankTx = []; db.v6 = false; db.v6err = e?.message || String(e); }
+  })());
+  tasks.push((async () => {
   // v7 : bibliothèque d'ouvrages, signatures, factures électroniques, connexions bancaires (facultatif tant que migration_v7.sql n'est pas lancée)
   try {
     const [fe, sg, bc, cxr, oc] = await Promise.all([
@@ -123,23 +132,26 @@ async function load() {
     db.cx = Object.fromEntries(cxr.map((c) => [c.id, c]));
     db.nbOuvrages = oc.count || 0; db.v7 = true; db.v7err = "";
   } catch (e) { db.efact = []; db.sigs = []; db.connexions = []; db.cx = {}; db.nbOuvrages = 0; db.v7 = false; db.v7err = e?.message || String(e); }
+  })());
   // v8 : facturation BTP (acomptes, situations, avoirs…), facultatif tant que migration_v8.sql n'est pas lancée
-  try { await loadV8(); db.v8 = true; db.v8err = ""; } catch (e) { db.fd = {}; db.v8 = false; db.v8err = e?.message || String(e); }
+  tasks.push((async () => { try { await loadV8(); db.v8 = true; db.v8err = ""; } catch (e) { db.fd = {}; db.v8 = false; db.v8err = e?.message || String(e); } })());
   // v9 : règlements clients (RIB, chèques, crédits, relances), facultatif tant que migration_v9.sql n'est pas lancée
-  try { if (typeof loadV11 === "function") await loadV11(); } catch (e) { db.v11 = false; console.warn(e); }
-  try { if (typeof loadV12 === "function") await loadV12(); } catch (e) { db.v12 = false; console.warn(e); }
-  try { if (typeof loadV13 === "function") await loadV13(); } catch (e) { db.v13 = false; console.warn(e); }
-  try { if (typeof loadV14 === "function") await loadV14(); } catch (e) { db.v14 = false; db.v14err = e?.message || String(e); console.warn(e); }
-  try { if (typeof loadV15 === "function") await loadV15(); } catch (e) { db.v15 = false; db.v15err = e?.message || String(e); console.warn(e); }
-  try { if (typeof loadV16 === "function") await loadV16(); } catch (e) { db.v16 = false; db.v16err = e?.message || String(e); console.warn(e); }
-  try { if (typeof loadV18 === "function") await loadV18(); } catch (e) { db.v18 = false; console.warn(e); }
-  try { if (typeof loadV17 === "function") await loadV17(); } catch (e) { db.v17 = false; db.v17err = e?.message || String(e); console.warn(e); }
-  try { if (typeof loadV10 === "function") await loadV10(); } catch (e) { db.v10 = false; console.warn(e); }
-  try { if (typeof loadV21 === "function") await loadV21(); } catch (e) { db.v21 = false; db.v21err = e?.message || String(e); console.warn(e); }
-  try { if (typeof loadV29 === "function") await loadV29(); } catch (e) { db.v29 = false; console.warn(e); }
-  try { if (typeof loadV28 === "function") await loadV28(); } catch (e) { db.v28 = false; console.warn(e); }
-  try { if (typeof loadV23 === "function") await loadV23(); } catch (e) { db.v23 = false; db.v23err = e?.message || String(e); console.warn(e); }
-  try { await loadV9(); db.v9 = true; db.v9err = ""; } catch (e) { db.rg = rgEmpty(); db.v9 = false; db.v9err = e?.message || String(e); }
+  tasks.push((async () => { try { if (typeof loadV11 === "function") await loadV11(); } catch (e) { db.v11 = false; console.warn(e); } })());
+  tasks.push((async () => { try { if (typeof loadV12 === "function") await loadV12(); } catch (e) { db.v12 = false; console.warn(e); } })());
+  tasks.push((async () => { try { if (typeof loadV13 === "function") await loadV13(); } catch (e) { db.v13 = false; console.warn(e); } })());
+  tasks.push((async () => { try { if (typeof loadV14 === "function") await loadV14(); } catch (e) { db.v14 = false; db.v14err = e?.message || String(e); console.warn(e); } })());
+  tasks.push((async () => { try { if (typeof loadV15 === "function") await loadV15(); } catch (e) { db.v15 = false; db.v15err = e?.message || String(e); console.warn(e); } })());
+  tasks.push((async () => { try { if (typeof loadV16 === "function") await loadV16(); } catch (e) { db.v16 = false; db.v16err = e?.message || String(e); console.warn(e); } })());
+  tasks.push((async () => { try { if (typeof loadV18 === "function") await loadV18(); } catch (e) { db.v18 = false; console.warn(e); } })());
+  tasks.push((async () => { try { if (typeof loadV17 === "function") await loadV17(); } catch (e) { db.v17 = false; db.v17err = e?.message || String(e); console.warn(e); } })());
+  tasks.push((async () => { try { if (typeof loadV10 === "function") await loadV10(); } catch (e) { db.v10 = false; console.warn(e); } })());
+  tasks.push((async () => { try { if (typeof loadV21 === "function") await loadV21(); } catch (e) { db.v21 = false; db.v21err = e?.message || String(e); console.warn(e); } })());
+  tasks.push((async () => { try { if (typeof loadV29 === "function") await loadV29(); } catch (e) { db.v29 = false; console.warn(e); } })());
+  tasks.push((async () => { try { if (typeof loadV28 === "function") await loadV28(); } catch (e) { db.v28 = false; console.warn(e); } })());
+  tasks.push((async () => { try { if (typeof loadV23 === "function") await loadV23(); } catch (e) { db.v23 = false; db.v23err = e?.message || String(e); console.warn(e); } })());
+  tasks.push((async () => { try { await loadV9(); db.v9 = true; db.v9err = ""; } catch (e) { db.rg = rgEmpty(); db.v9 = false; db.v9err = e?.message || String(e); } })());
+  await Promise.all(tasks);
+  (db.budgets || []).forEach((b) => nz(b, ["heures_prevues"])); // loadV17 peut s'exécuter avant la fin du bloc v5
 }
 const setupV7 = (what = "cette fonction") =>
   `<p class="emp" style="padding:18px;margin:0;color:var(--mut)">Pour activer ${what}, exécutez <b>migration_v7.sql</b> dans Supabase (SQL Editor), puis rechargez la page.${db.v7err ? `<br><br>Erreur renvoyée par Supabase : <code>${esc(db.v7err)}</code>` : ""}</p>`;
@@ -248,14 +260,24 @@ async function render(keepScroll = false) {
   try { if (typeof pilotAfterRender === "function") pilotAfterRender(r); } catch (e) { console.warn(e); }
 }
 // Recharge les données puis redessine (sans perdre le défilement)
+let _refP = null, _refAgain = false;
 async function refresh() {
-  await load();
-  renderBell();
-  await render(true);
-  afterLoadV7();
+  // Plusieurs actions de suite ne lancent qu'un seul rechargement à la fois : le suivant repart une fois le premier terminé
+  if (_refP) { _refAgain = true; return _refP; }
+  _refP = (async () => {
+    try {
+      do { _refAgain = false; await load(); renderBell(); await render(true); } while (_refAgain);
+    } finally { _refP = null; }
+    afterLoadV7();
+  })();
+  return _refP;
 }
 // Tâches de fond après chargement : archivage des devis signés, synchronisation bancaire
+let _bgLast = 0;
 function afterLoadV7() {
+  // tâches de fond : au plus une fois par minute (elles interrogent le serveur)
+  if (Date.now() - _bgLast < 60000) return;
+  _bgLast = Date.now();
   setTimeout(() => {
     try { if (typeof autoStart === "function") autoStart(); } catch (e) { console.warn(e); }
     try { if (typeof sigAutoArchive === "function") sigAutoArchive(); } catch (e) { console.warn(e); }

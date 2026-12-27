@@ -209,7 +209,12 @@ const PilotPdf = (() => {
     const cl = [c.nom, c.adresse, c.ville, c.telephone, c.email].filter(Boolean);
     const colW = 270;
     let CS = dzl.client || "left", MS = dzl.dates || "right"; if (CS === MS) { CS = "left"; MS = "right"; }
-    const cX = CS === "right" ? W - ML - colW : ML, kx = MS === "left" ? ML : W - ML - 215, kx1 = kx + (MS === "left" && CS === "right" ? 200 : 215);
+    const PO = dz?.positions || {}, cl0 = (v, a, b) => Math.max(a, Math.min(b, v));
+    const cX = PO.client ? cl0(PO.client.x, 20, W - 150) : CS === "right" ? W - ML - colW : ML;
+    let kx = MS === "left" ? ML : W - ML - 215, kx1 = kx + (MS === "left" && CS === "right" ? 200 : 215);
+    if (PO.dates && PO.dates.x1 - PO.dates.x0 >= 90) { kx = cl0(PO.dates.x0, 20, W - 160); kx1 = cl0(PO.dates.x1 + 6, kx + 150, W - 20); }
+    // rythme vertical : le bloc client / dates démarre au même niveau que dans le design (jamais plus haut que ce que le contenu permet)
+    { const ty = Math.min(PO.client?.y ?? 9999, PO.dates?.y ?? 9999); if (ty < 9999 && H - ty < y && y - (H - ty) < 160) y = H - ty - 6; }
     const clientLines = [];
     cl.forEach((l, i) => wrap(l, i === 0 ? bold : font, i === 0 ? 11 : 9, colW).forEach((ll) => clientLines.push([ll, i === 0])));
     const chant = data.chantier?.nom ? wrap([data.chantier.nom, data.chantier.ville].filter(Boolean).join(" - "), bold, 9.5, colW) : [];
@@ -346,6 +351,7 @@ const PilotPdf = (() => {
       });
       y -= hh;
     };
+    if (PO.tableau && !bg) { const ty = H - PO.tableau.y; if (ty < y && y - ty < 220) y = ty; }
     header();
     let rowIx = 0;
     const band = (g, gi, cont) => {
@@ -455,8 +461,10 @@ const PilotPdf = (() => {
     const nrows = tot.length + 2 + (showNet ? adj.length + 2 : 0) + (kind === "facture" && paye > 0 ? 2 : 0) + (fc?.escompte ? 1 : 0);
     const recap = groups.filter((g) => g.cat).length >= 2 ? groups : [];
     need(Math.max(nrows * 17 + 24, recap.length ? recap.length * 15 + 34 : 0));
-    const TL = dzl.totaux === "left", tx = TL ? ML + 8 : W - ML - 235, vr = tx + 229;
-    const rx0 = TL ? tx + 260 : ML, rx1 = TL ? W - ML : tx - 30;
+    const TL = dzl.totaux === "left", PT = dz?.positions?.totaux;
+    const TWd = PT && PT.x1 - PT.x0 >= 120 ? cl0(PT.x1 - PT.x0 + 8, 190, 300) : 235;
+    const tx = PT && PT.x1 - PT.x0 >= 120 ? cl0(PT.x0, 24, W - TWd - 14) : TL ? ML + 8 : W - ML - 235, vr = tx + TWd - 6;
+    const rx0 = TL ? tx + TWd + 25 : ML, rx1 = TL ? W - ML : tx - 30;
     const dzT = dz?.totaux, boxFill = dzT && dzT.fond === null ? null : dzT?.fond ? rgb(...hex(dzT.fond)) : A, boxTxt = boxFill ? (dzT?.texte ? rgb(...hex(dzT.texte)) : WHITE) : INK;
     const boxH = dzT?.h ? Math.max(22, Math.min(40, dzT.h)) : 30;
     let recapEnd = y;
@@ -478,8 +486,8 @@ const PilotPdf = (() => {
       y -= 17;
     }
     y -= 4;
-    if (boxFill) rrect(page, tx - 8, y - (boxH - 6), 243, boxH, dzT?.angle || 0, boxFill);
-    else page.drawLine({ start: { x: tx - 8, y: y + 8 }, end: { x: tx + 235, y: y + 8 }, thickness: 1, color: BORD });
+    if (boxFill) rrect(page, tx - 8, y - (boxH - 6), TWd + 8, boxH, dzT?.angle || 0, boxFill);
+    else page.drawLine({ start: { x: tx - 8, y: y + 8 }, end: { x: tx + TWd, y: y + 8 }, thickness: 1, color: BORD });
     txt("TOTAL TTC", tx, y + 2.5 - boxH / 2, { size: 10, f: bold, color: boxTxt });
     txt(money(data.ttc), vr, y + 1.5 - boxH / 2, { size: 13, f: bold, color: boxTxt, right: true });
     y -= 40 + Math.max(0, boxH - 30);
@@ -489,7 +497,7 @@ const PilotPdf = (() => {
         txt(v, vr, y - 6, { size: 9.5, right: true });
         y -= 17;
       }
-      page.drawLine({ start: { x: tx - 8, y: y + 4 }, end: { x: tx + 235, y: y + 4 }, thickness: 0.6, color: LINE });
+      page.drawLine({ start: { x: tx - 8, y: y + 4 }, end: { x: tx + TWd, y: y + 4 }, thickness: 0.6, color: LINE });
       txt("NET À PAYER", tx, y - 10, { size: 10.5, f: bold });
       txt(money(netDu), vr, y - 10, { size: 12, f: bold, right: true });
       y -= 26;
