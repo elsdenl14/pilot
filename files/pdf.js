@@ -56,17 +56,35 @@ const PilotPdf = (() => {
     await loadScript(LIBS.pdflib);
     const { PDFDocument, StandardFonts, rgb, degrees } = window.PDFLib;
     const pdf = await PDFDocument.create();
-    const font = await pdf.embedFont(StandardFonts.Helvetica);
-    const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
     const ent = ctx.ent || {};
     const regl = ctx.regl || {};
     const kind = data.kind;
     const dz = ctx.design || null, accent = hex(dz?.couleur || regl.couleur);
+    // Police : famille standard la plus proche de celle du design importé (les polices propres au design ne peuvent pas être embarquées)
+    const FAMS = { sans: ["Helvetica", "HelveticaBold"], serif: ["TimesRoman", "TimesRomanBold"], mono: ["Courier", "CourierBold"] };
+    const fb0 = FAMS[dz?.police?.corps] || FAMS.sans, ft0 = FAMS[dz?.police?.titre] || fb0;
+    const rawFont = await pdf.embedFont(StandardFonts[fb0[0]]), rawBold = await pdf.embedFont(StandardFonts[fb0[1]]);
+    const rawTitle = await pdf.embedFont(StandardFonts[dz?.police?.titreGras === false ? ft0[0] : ft0[1]]);
+    // Taille de texte : toutes les tailles sont multipliées par SC (le texte du design sert de référence : 9,5 pt dans le modèle classique)
+    const SC = dz?.tailles?.corps ? Math.max(0.88, Math.min(1.2, dz.tailles.corps / 9.5)) : 1;
+    const scaled = (f) => ({ real: f, widthOfTextAtSize: (t, sz) => f.widthOfTextAtSize(t, sz * SC) });
+    const font = scaled(rawFont), bold = scaled(rawBold), titleF = scaled(rawTitle);
+    const ML = Math.round(dz?.marges?.x ?? 42), MR = ML;
     const A = rgb(...accent);
     const ASoft = rgb(...accent.map((c) => c * 0.08 + 0.92));
-    const INK = rgb(0.1, 0.11, 0.13),
-      GREY = rgb(0.4, 0.42, 0.45),
-      LINE = rgb(0.84, 0.85, 0.87);
+    const dzc = dz?.couleurs || {}, dzt = dz?.tableau || {}, dzl = dz?.disposition || {};
+    const mixW = (c, k) => c.map((v) => v * (1 - k) + k);
+    const INK = dzc.texte ? rgb(...hex(dzc.texte)) : rgb(0.1, 0.11, 0.13),
+      GREY = dzc.texte ? rgb(...mixW(hex(dzc.texte), 0.42)) : rgb(0.4, 0.42, 0.45),
+      LINE = dzt.filetCouleur ? rgb(...hex(dzt.filetCouleur)) : rgb(0.84, 0.85, 0.87);
+    const TCOL = dzc.titre ? rgb(...hex(dzc.titre)) : A, LAB = dzc.etiquettes ? rgb(...hex(dzc.etiquettes)) : A;
+    const FIL = dzt.filets || "grille", FILW = dzt.filetEpaisseur || 0.5;
+    // Rectangle à angles arrondis (rayon en pt)
+    const rrect = (pg, x, yy, w, h, r, color) => {
+      if (!r || r < 1) return pg.drawRectangle({ x, y: yy, width: w, height: h, color });
+      r = Math.min(r, h / 2, w / 2);
+      pg.drawSvgPath(`M ${r} 0 L ${w - r} 0 Q ${w} 0 ${w} ${r} L ${w} ${h - r} Q ${w} ${h} ${w - r} ${h} L ${r} ${h} Q 0 ${h} 0 ${h - r} L 0 ${r} Q 0 0 ${r} 0 Z`, { x, y: yy + h, color });
+    };
 
     // Fond importé (PDF, PNG ou JPG) : reproduit sur chaque page
     let bg = null, bgPdf = false;
@@ -87,7 +105,7 @@ const PilotPdf = (() => {
     }
     const tpl = regl[kind] || {};
     const bandT = !bg && dz?.haut?.h ? dz.haut : null, bandB = !bg && dz?.bas?.h ? dz.bas : null, fb = bandB ? bandB.h : 0;
-    const topM = bg ? Number(tpl.top ?? 150) : bandT ? Math.max(42, bandT.h + 18) : 42;
+    const topM = bg ? Number(tpl.top ?? 150) : bandT ? Math.max(42, bandT.h + 18) : Math.max(30, Math.round(dz?.marges?.haut ?? 42));
     const botM = bg ? Number(tpl.bottom ?? 90) : 78 + fb;
 
     let page, y;
@@ -100,20 +118,20 @@ const PilotPdf = (() => {
       if (bgPdf) p.drawPage(bg, opt);
       else p.drawImage(bg, opt);
     };
-    const txt = (s, x, yy, { size = 9.5, f = font, color = INK, right = false } = {}) => {
+    const txt = (s, x, yy, { size = 9.5, f = font, color = INK, right = false, center = false } = {}) => {
       s = clean(s);
       const w = f.widthOfTextAtSize(s, size);
-      page.drawText(s, { x: right ? x - w : x, y: yy, size, font: f, color });
+      page.drawText(s, { x: right ? x - w : center ? x - w / 2 : x, y: yy, size: size * SC, font: f.real || f, color });
     };
     const newPage = (first = false) => {
       page = pdf.addPage([W, H]);
       drawBg(page);
       if (bandT) page.drawRectangle({ x: 0, y: H - bandT.h, width: W, height: bandT.h, color: rgb(...hex(bandT.color)) });
-      else if (!bg) page.drawRectangle({ x: 0, y: H - 5, width: W, height: 5, color: A });
+      else if (!bg && !dz) page.drawRectangle({ x: 0, y: H - 5, width: W, height: 5, color: A });
       if (bandB) page.drawRectangle({ x: 0, y: 0, width: W, height: bandB.h, color: rgb(...hex(bandB.color)) });
       if (data.statut === "Brouillon") {
         const ww = bold.widthOfTextAtSize("BROUILLON", 96), a = (35 * Math.PI) / 180;
-        page.drawText("BROUILLON", { x: W / 2 - (ww / 2) * Math.cos(a), y: H / 2 - (ww / 2) * Math.sin(a), size: 96, font: bold, color: rgb(0.94, 0.94, 0.95), rotate: degrees(35) });
+        page.drawText("BROUILLON", { x: W / 2 - (ww / 2) * Math.cos(a), y: H / 2 - (ww / 2) * Math.sin(a), size: 96, font: bold.real, color: rgb(0.94, 0.94, 0.95), rotate: degrees(35) });
       }
       y = H - topM;
       if (!first) {
@@ -131,33 +149,52 @@ const PilotPdf = (() => {
     const fx = kind === "facture" ? data.fx : null, fc = fx?.calc;
     const isAvoir = fx?.nature === "Avoir";
     const title = kind === "devis" ? "DEVIS" : clean((fx?.label || "Facture").toUpperCase());
-    const tw0 = bold.widthOfTextAtSize(title, 26), tsz = tw0 > 250 ? (26 * 250) / tw0 : 26;
+    const tBase = dz?.tailles?.titre ? Math.max(16, Math.min(40, dz.tailles.titre)) : 26;
+    const tw0 = titleF.widthOfTextAtSize(title, tBase), tsz = tw0 > 250 ? (tBase * 250) / tw0 : tBase;
     const fit = (t, size, maxW, f = font) => { t = clean(t); if (f.widthOfTextAtSize(t, size) <= maxW) return t; while (t.length > 1 && f.widthOfTextAtSize(t + "…", size) > maxW) t = t.slice(0, -1); return t + "…"; };
     const rightX = W - ML;
+    // Disposition de l'en-tête : le titre et le bloc entreprise suivent ceux du design importé
+    const TS = dzl.titre || "right", ES = dzl.entreprise || (TS === "left" ? "right" : "left");
     if (!bg) {
-      let hy = y;
-      if (logo) {
-        const s = Math.min(150 / logo.width, 52 / logo.height, 1);
-        page.drawImage(logo, { x: ML, y: hy - logo.height * s + 8, width: logo.width * s, height: logo.height * s });
-        hy -= logo.height * s + 6;
-      } else {
-        txt(ent.nom || "Votre entreprise", ML, hy - 6, { size: 15, f: bold });
-        hy -= 22;
-      }
-      const idLines = [
-        logo ? ent.nom : null,
-        ent.adresse,
-        [ent.telephone, ent.email].filter(Boolean).join("  -  "),
-        ent.siret ? "SIRET " + ent.siret : null,
-      ].filter(Boolean);
-      for (const l of idLines) {
-        for (const ll of wrap(l, font, 8.5, 250)) { txt(ll, ML, hy - 4, { size: 8.5, color: GREY }); hy -= 11.5; }
-      }
-      txt(title, rightX, y - 10, { size: tsz, f: bold, color: A, right: true });
-      txt("N° " + (data.numero || "-"), rightX, y - 30, { size: 11, f: bold, right: true });
+      const entBlock = (ey) => {
+        let hy = ey;
+        const ex = ES === "right" ? rightX : ML, ea = ES === "right";
+        if (logo) {
+          const s = Math.min(150 / logo.width, 52 / logo.height, 1), lw = logo.width * s;
+          page.drawImage(logo, { x: ea ? rightX - lw : ML, y: hy - logo.height * s + 8, width: lw, height: logo.height * s });
+          hy -= logo.height * s + 6;
+        } else {
+          txt(ent.nom || "Votre entreprise", ex, hy - 6, { size: 15, f: bold, right: ea });
+          hy -= 22;
+        }
+        const idLines = [
+          logo ? ent.nom : null,
+          ent.adresse,
+          [ent.telephone, ent.email].filter(Boolean).join("  -  "),
+          ent.siret ? "SIRET " + ent.siret : null,
+        ].filter(Boolean);
+        for (const l of idLines) {
+          for (const ll of wrap(l, font, 8.5, 250)) { txt(ll, ex, hy - 4, { size: 8.5, color: GREY, right: ea }); hy -= 11.5; }
+        }
+        return hy;
+      };
+      const titleAt = (ty) => {
+        if (TS === "center") {
+          txt(title, W / 2, ty - 10, { size: tsz, f: titleF, color: TCOL, center: true });
+          txt("N° " + (data.numero || "-"), W / 2, ty - 30, { size: 11, f: bold, center: true });
+        } else {
+          const tx0 = TS === "left" ? ML : rightX, r = TS !== "left";
+          txt(title, tx0, ty - 10, { size: tsz, f: titleF, color: TCOL, right: r });
+          txt("N° " + (data.numero || "-"), tx0, ty - 30, { size: 11, f: bold, right: r });
+        }
+      };
+      titleAt(y);
+      let hy;
+      if (TS === "center") hy = entBlock(y - 50);
+      else hy = Math.min(entBlock(y), y - 36);
       y = Math.min(hy, y - 36) - 14;
     } else {
-      txt(`${title}  ${data.numero || ""}`, ML, y - 4, { size: 18, f: bold, color: A });
+      txt(`${title}  ${data.numero || ""}`, ML, y - 4, { size: 18, f: titleF, color: TCOL });
       y -= 26;
     }
     page.drawLine({ start: { x: ML, y }, end: { x: W - ML, y }, thickness: 0.8, color: LINE });
@@ -170,7 +207,9 @@ const PilotPdf = (() => {
     // ---- Client (gauche) et dates (droite) ----
     const c = data.client || {};
     const cl = [c.nom, c.adresse, c.ville, c.telephone, c.email].filter(Boolean);
-    const colW = 270, kx = W - ML - 215;
+    const colW = 270;
+    let CS = dzl.client || "left", MS = dzl.dates || "right"; if (CS === MS) { CS = "left"; MS = "right"; }
+    const cX = CS === "right" ? W - ML - colW : ML, kx = MS === "left" ? ML : W - ML - 215, kx1 = kx + (MS === "left" && CS === "right" ? 200 : 215);
     const clientLines = [];
     cl.forEach((l, i) => wrap(l, i === 0 ? bold : font, i === 0 ? 11 : 9, colW).forEach((ll) => clientLines.push([ll, i === 0])));
     const chant = data.chantier?.nom ? wrap([data.chantier.nom, data.chantier.ville].filter(Boolean).join(" - "), bold, 9.5, colW) : [];
@@ -185,20 +224,20 @@ const PilotPdf = (() => {
     const rightH = 2 + kv.length * 20;
     need(Math.max(leftH, rightH) + 20);
     const by = y;
-    txt(kind === "devis" ? "DESTINATAIRE" : "FACTURÉ À", ML, by - 8, { size: 7.5, f: bold, color: A });
+    txt(kind === "devis" ? "DESTINATAIRE" : "FACTURÉ À", cX, by - 8, { size: 7.5, f: bold, color: LAB });
     let cy = by - 24;
-    for (const [ll, b] of clientLines) { txt(ll, ML, cy, { size: b ? 11 : 9, f: b ? bold : font, color: b ? INK : GREY }); cy -= 13; }
+    for (const [ll, b] of clientLines) { txt(ll, cX, cy, { size: b ? 11 : 9, f: b ? bold : font, color: b ? INK : GREY }); cy -= 13; }
     if (chant.length) {
       cy -= 6;
-      txt("CHANTIER", ML, cy, { size: 7.5, f: bold, color: A });
+      txt("CHANTIER", cX, cy, { size: 7.5, f: bold, color: LAB });
       cy -= 13;
-      for (const ll of chant) { txt(ll, ML, cy, { size: 9.5, f: bold }); cy -= 12.5; }
+      for (const ll of chant) { txt(ll, cX, cy, { size: 9.5, f: bold }); cy -= 12.5; }
     }
     let ky = by - 8;
     kv.forEach(([k, v], i) => {
-      page.drawLine({ start: { x: kx, y: ky - 7 }, end: { x: rightX, y: ky - 7 }, thickness: 0.4, color: LINE });
+      page.drawLine({ start: { x: kx, y: ky - 7 }, end: { x: kx1, y: ky - 7 }, thickness: 0.4, color: LINE });
       txt(k, kx, ky - 3, { size: 8.5, color: GREY });
-      txt(v, rightX, ky - 3, { size: 9.5, f: bold, right: true, color: v === "Brouillon" ? rgb(0.7, 0.25, 0.2) : INK });
+      txt(v, kx1, ky - 3, { size: 9.5, f: bold, right: true, color: v === "Brouillon" ? rgb(0.7, 0.25, 0.2) : INK });
       ky -= 20;
     });
     y = Math.min(cy, ky + 8) - 16;
@@ -245,7 +284,7 @@ const PilotPdf = (() => {
     // Situation : récapitulatif de l'avancement du marché
     if (fx?.avancement?.length) {
       need(60 + fx.avancement.length * 16);
-      txt(`AVANCEMENT DES TRAVAUX  -  MARCHÉ ${money(fx.marche_ht)} HT`, ML, y - 8, { size: 8, f: bold, color: A });
+      txt(`AVANCEMENT DES TRAVAUX  -  MARCHÉ ${money(fx.marche_ht)} HT`, ML, y - 8, { size: 8, f: bold, color: LAB });
       y -= 22;
       fx.avancement.forEach((a) => {
         need(20);
@@ -258,29 +297,62 @@ const PilotPdf = (() => {
       y -= 10;
     }
     // Tableau cadrillé : colonnes Qté | Désignation | TVA | P.U. | Total
-    const BORD = rgb(0.68, 0.71, 0.76);
-    const G = [ML, ML + 62, ML + 322, ML + 372, ML + 438, W - ML]; // bords des colonnes
+    const BORD = dzt.filetCouleur ? rgb(...hex(dzt.filetCouleur)) : rgb(0.68, 0.71, 0.76);
+    // Colonnes : ordre, largeurs, intitulés et alignement repris du design importé (sinon : Qté | Désignation | TVA | P.U. | Total)
+    const CW = W - 2 * ML, DEF = [["qte", 62, "Qté", "c"], ["des", 260, "Désignation", "c"], ["tva", 50, "TVA", "c"], ["pu", 66, "Prix unit. HT", "r"], ["tot", 73, "Total HT", "r"]];
+    let colDef = DEF.map(([k, w, label, a]) => ({ k, w, label, a }));
+    if (Array.isArray(dz?.colonnes) && dz.colonnes.length >= 4) {
+      const cs = dz.colonnes.map((c) => ({ k: c.k, w: Number(c.w) || 50, label: c.label || DEF.find((d) => d[0] === c.k)?.[2] || "", a: c.a || "c" }));
+      DEF.forEach(([k, w, label, a]) => { if (!cs.some((c) => c.k === k)) { const ti = cs.findIndex((c) => c.k === "tot"); cs.splice(ti < 0 ? cs.length : ti, 0, { k, w: 56, label, a }); } });
+      colDef = cs;
+    }
+    const wsum = colDef.reduce((t, c) => t + c.w, 0);
+    colDef.forEach((c) => (c.w = (c.w * CW) / wsum));
+    // largeurs minimales : une colonne trop étroite ferait déborder « 12 m² » ou « 1 forfait »
+    const MIN = { qte: 52, tva: 42, pu: 58, tot: 66 };
+    { let lack = 0; colDef.forEach((c) => { if (MIN[c.k] && c.w < MIN[c.k]) { lack += MIN[c.k] - c.w; c.w = MIN[c.k]; } }); const dd0 = colDef.find((c) => c.k === "des"); if (dd0) dd0.w -= lack; }
+    if (colDef.find((c) => c.k === "des") && colDef.find((c) => c.k === "des").w < 150) { const dd = colDef.find((c) => c.k === "des"), need0 = 150 - dd.w, oth = colDef.filter((c) => c !== dd), os = oth.reduce((t, c) => t + c.w, 0); oth.forEach((c) => (c.w -= (need0 * c.w) / os)); dd.w = 150; }
+    const G = [ML]; colDef.forEach((c) => G.push(G[G.length - 1] + c.w)); // bords des colonnes
+    const ci = (k) => colDef.findIndex((c) => c.k === k), di = ci("des");
     const vlines = (y0, h, inner = true) => {
+      if (FIL !== "grille") return;
       (inner ? G : [G[0], G[G.length - 1]]).forEach((x) => page.drawLine({ start: { x, y: y0 }, end: { x, y: y0 - h }, thickness: 0.6, color: BORD }));
     };
-    const hline = (yy, thick = 0.5, color = LINE) => page.drawLine({ start: { x: ML, y: yy }, end: { x: W - ML, y: yy }, thickness: thick, color });
-    const desX = G[1] + 8, desW = G[2] - G[1] - 16;
+    const hline = (yy, thick = 0.5, color = LINE) => { if (FIL === "aucun") return; page.drawLine({ start: { x: ML, y: yy }, end: { x: W - ML, y: yy }, thickness: dzt.filetEpaisseur && thick <= 0.9 ? Math.max(thick, FILW) : thick, color }); };
+    const desX = G[di] + 8, desW = G[di + 1] - G[di] - 16;
+    const hFill = dzt.enteteFond ? rgb(...hex(dzt.enteteFond)) : dz && !dzt.enteteFond ? null : ASoft;
+    const hTxt = dzt.enteteTexte ? rgb(...hex(dzt.enteteTexte)) : dzt.enteteFond ? (hex(dzt.enteteFond).reduce((t, v) => t + v, 0) < 1.9 ? WHITE : INK) : LAB, hSz = dzt.enteteTaille ? Math.max(7, Math.min(11, dzt.enteteTaille)) / SC : 8.5;
+    const hFont = dzt.enteteGras === false ? font : bold;
+    // texte d'une cellule selon l'alignement de la colonne
+    const cell = (i, t, ty, o = {}) => {
+      t = clean(t); const a = colDef[i].a, f = o.f || font, sz = o.size || 9.5;
+      if (a === "r") txt(t, G[i + 1] - 7, ty, { ...o, right: true });
+      else if (a === "l") txt(t, G[i] + 7, ty, o);
+      else txt(t, (G[i] + G[i + 1]) / 2 - f.widthOfTextAtSize(t, sz) / 2, ty, o);
+    };
     const header = () => {
       need(70);
-      const hh = 24;
-      page.drawRectangle({ x: ML, y: y - hh, width: W - 2 * ML, height: hh, color: ASoft });
+      const hh = dzt.enteteH ? Math.max(20, Math.min(34, dzt.enteteH)) : 24;
+      if (hFill) rrect(page, ML, y - hh, W - 2 * ML, hh, dzt.angle || 0, hFill);
       hline(y, 0.9, BORD); hline(y - hh, 0.9, BORD);
       vlines(y, hh);
-      const hs = { size: 8.5, f: bold, color: A }, cx = (i, t) => txt(t, (G[i] + G[i + 1]) / 2 - bold.widthOfTextAtSize(clean(t), 8.5) / 2, y - 15.5, hs);
-      cx(0, "Qté"); cx(1, "Désignation"); cx(2, "TVA"); cx(3, "Prix unit. HT"); cx(4, "Total HT");
+      colDef.forEach((c, i) => {
+        let lab = c.label; if (dzt.enteteMaj) lab = lab.toUpperCase();
+        const t = clean(lab), a = c.a, sz = hSz;
+        const yy = y - hh / 2 - 3 * (sz / 8.5);
+        if (a === "r") txt(t, G[i + 1] - 7, yy, { size: sz, f: hFont, color: hTxt, right: true });
+        else if (a === "l") txt(t, G[i] + 7, yy, { size: sz, f: hFont, color: hTxt });
+        else txt(t, (G[i] + G[i + 1]) / 2 - hFont.widthOfTextAtSize(t, sz) / 2, yy, { size: sz, f: hFont, color: hTxt });
+      });
       y -= hh;
     };
     header();
+    let rowIx = 0;
     const band = (g, gi, cont) => {
       const bh = 22;
       page.drawRectangle({ x: ML, y: y - bh, width: W - 2 * ML, height: bh, color: rgb(0.955, 0.96, 0.968) });
       vlines(y, bh, false); hline(y - bh, 0.5, BORD);
-      txt(`${gi + 1}.  ${fit(g.cat, 10, 330, bold)}${cont ? " (suite)" : ""}`, ML + 8, y - 14.5, { size: 10, f: bold, color: A });
+      txt(`${gi + 1}.  ${fit(g.cat, 10, 330, bold)}${cont ? " (suite)" : ""}`, ML + 8, y - 14.5, { size: 10, f: bold, color: LAB });
       txt("Sous-total " + money(g.sum), W - ML - 8, y - 14.5, { size: 9, f: bold, right: true });
       y -= bh;
     };
@@ -305,21 +377,21 @@ const PilotPdf = (() => {
         const ht = lht(l), libre = l.nature === "libre";
         const lines = wrap(l.designation + (l.est_option ? " (option retenue)" : ""), font, 9.5, desW);
         const dl = l.description ? String(l.description).split("\n").flatMap((p) => wrap(p, font, 8.5, desW)) : [];
-        const rh = lines.length * 12.5 + dl.length * 10.8 + 16;
+        const LH = 12.5 * SC, DH = 10.8 * SC, rh = lines.length * LH + dl.length * DH + 16;
         if (y - rh < botM) { newPage(); header(); if (g.cat) band(g, gi, true); }
+        if (dzt.alterne && rowIx++ % 2 === 0) page.drawRectangle({ x: ML, y: y - rh, width: W - 2 * ML, height: rh, color: rgb(...hex(dzt.alterne)) });
         vlines(y, rh);
         const ty = y - 12;
-        lines.forEach((ll, i) => txt(ll, desX, ty - i * 12.5, { size: 9.5 }));
-        dl.forEach((ll, i) => txt(ll, desX, ty - lines.length * 12.5 - i * 10.8, { size: 8.5, color: GREY }));
-        const q = Number(l.quantite), mid = (a, b) => (G[a] + G[b]) / 2;
-        const ctr = (t, i, o = {}) => { t = clean(t); txt(t, mid(i, i + 1) - (o.f || font).widthOfTextAtSize(t, o.size || 9.5) / 2, ty, o); };
+        lines.forEach((ll, i) => txt(ll, desX, ty - i * LH, { size: 9.5 }));
+        dl.forEach((ll, i) => txt(ll, desX, ty - lines.length * LH - i * DH, { size: 8.5, color: GREY }));
+        const q = Number(l.quantite);
         if (!libre) {
-          ctr(`${fmtNum(q, Number.isInteger(q) ? 0 : 2)} ${l.unite || ""}`.trim(), 0);
-          txt(fmtNum(l.prix_unitaire_ht, 2), G[4] - 7, ty, { right: true });
+          cell(ci("qte"), `${fmtNum(q, Number.isInteger(q) ? 0 : 2)} ${l.unite || ""}`.trim(), ty);
+          cell(ci("pu"), fmtNum(l.prix_unitaire_ht, 2), ty);
         }
         if (!libre || ht) {
-          ctr(fmtNum(l.taux_tva, Number(l.taux_tva) % 1 ? 1 : 0) + " %", 2, { color: GREY });
-          txt(fmtNum(ht, 2), G[5] - 7, ty, { right: true, f: bold });
+          cell(ci("tva"), fmtNum(l.taux_tva, Number(l.taux_tva) % 1 ? 1 : 0) + " %", ty, { color: GREY });
+          cell(ci("tot"), fmtNum(ht, 2), ty, { f: bold });
         }
         y -= rh;
         hline(y, 0.5, g.items.length - 1 === li ? BORD : LINE);
@@ -331,7 +403,7 @@ const PilotPdf = (() => {
     // ---- Options proposées, non comprises dans le total ----
     if (optsOff.length) {
       need(40 + optsOff.length * 17);
-      txt("OPTIONS PROPOSÉES  -  NON COMPRISES DANS LE TOTAL", ML, y - 8, { size: 8, f: bold, color: A });
+      txt("OPTIONS PROPOSÉES  -  NON COMPRISES DANS LE TOTAL", ML, y - 8, { size: 8, f: bold, color: LAB });
       y -= 22;
       optsOff.forEach((l) => {
         need(20);
@@ -349,7 +421,7 @@ const PilotPdf = (() => {
       const tr = {};
       condOff.forEach((l) => { const k = l.tranche || "Tranche conditionnelle"; tr[k] = r2((tr[k] || 0) + lht(l)); });
       need(40 + Object.keys(tr).length * 17);
-      txt("TRANCHES CONDITIONNELLES  -  NON COMPRISES DANS LE TOTAL", ML, y - 8, { size: 8, f: bold, color: A });
+      txt("TRANCHES CONDITIONNELLES  -  NON COMPRISES DANS LE TOTAL", ML, y - 8, { size: 8, f: bold, color: LAB });
       y -= 22;
       Object.entries(tr).forEach(([k, v]) => {
         need(20);
@@ -383,52 +455,56 @@ const PilotPdf = (() => {
     const nrows = tot.length + 2 + (showNet ? adj.length + 2 : 0) + (kind === "facture" && paye > 0 ? 2 : 0) + (fc?.escompte ? 1 : 0);
     const recap = groups.filter((g) => g.cat).length >= 2 ? groups : [];
     need(Math.max(nrows * 17 + 24, recap.length ? recap.length * 15 + 34 : 0));
-    const tx = W - ML - 235;
+    const TL = dzl.totaux === "left", tx = TL ? ML + 8 : W - ML - 235, vr = tx + 229;
+    const rx0 = TL ? tx + 260 : ML, rx1 = TL ? W - ML : tx - 30;
+    const dzT = dz?.totaux, boxFill = dzT && dzT.fond === null ? null : dzT?.fond ? rgb(...hex(dzT.fond)) : A, boxTxt = boxFill ? (dzT?.texte ? rgb(...hex(dzT.texte)) : WHITE) : INK;
+    const boxH = dzT?.h ? Math.max(22, Math.min(40, dzT.h)) : 30;
     let recapEnd = y;
     if (recap.length) {
       let ry = y;
-      txt("RÉCAPITULATIF PAR POSTE", ML, ry - 8, { size: 7.5, f: bold, color: A });
+      txt("RÉCAPITULATIF PAR POSTE", rx0, ry - 8, { size: 7.5, f: bold, color: LAB });
       ry -= 20;
       recap.forEach((g, i) => {
-        txt(`${i + 1}.  ${fit(g.cat || "Divers", 9, 170)}`, ML, ry - 6, { size: 9 });
-        txt(money(g.sum), tx - 30, ry - 6, { size: 9, f: bold, right: true });
+        txt(`${i + 1}.  ${fit(g.cat || "Divers", 9, 170)}`, rx0, ry - 6, { size: 9 });
+        txt(money(g.sum), rx1, ry - 6, { size: 9, f: bold, right: true });
         ry -= 15;
-        page.drawLine({ start: { x: ML, y: ry + 3 }, end: { x: tx - 30, y: ry + 3 }, thickness: 0.4, color: LINE });
+        page.drawLine({ start: { x: rx0, y: ry + 3 }, end: { x: rx1, y: ry + 3 }, thickness: 0.4, color: LINE });
       });
       recapEnd = ry;
     }
     for (const [k, v] of tot) {
       txt(k, tx, y - 10, { size: 9, color: GREY });
-      txt(v, W - ML - 6, y - 10, { size: 9.5, right: true });
+      txt(v, vr, y - 10, { size: 9.5, right: true });
       y -= 17;
     }
     y -= 4;
-    page.drawRectangle({ x: tx - 8, y: y - 24, width: 243, height: 30, color: A });
-    txt("TOTAL TTC", tx, y - 13, { size: 10, f: bold, color: WHITE });
-    txt(money(data.ttc), W - ML - 6, y - 14, { size: 13, f: bold, color: WHITE, right: true });
-    y -= 40;
+    if (boxFill) rrect(page, tx - 8, y - (boxH - 6), 243, boxH, dzT?.angle || 0, boxFill);
+    else page.drawLine({ start: { x: tx - 8, y: y + 8 }, end: { x: tx + 235, y: y + 8 }, thickness: 1, color: BORD });
+    txt("TOTAL TTC", tx, y + 2.5 - boxH / 2, { size: 10, f: bold, color: boxTxt });
+    txt(money(data.ttc), vr, y + 1.5 - boxH / 2, { size: 13, f: bold, color: boxTxt, right: true });
+    y -= 40 + Math.max(0, boxH - 30);
     if (showNet) {
       for (const [k, v] of adj) {
         txt(k, tx, y - 6, { size: 9, color: GREY });
-        txt(v, W - ML - 6, y - 6, { size: 9.5, right: true });
+        txt(v, vr, y - 6, { size: 9.5, right: true });
         y -= 17;
       }
-      page.drawLine({ start: { x: tx - 8, y: y + 4 }, end: { x: W - ML, y: y + 4 }, thickness: 0.6, color: LINE });
+      page.drawLine({ start: { x: tx - 8, y: y + 4 }, end: { x: tx + 235, y: y + 4 }, thickness: 0.6, color: LINE });
       txt("NET À PAYER", tx, y - 10, { size: 10.5, f: bold });
-      txt(money(netDu), W - ML - 6, y - 10, { size: 12, f: bold, right: true });
+      txt(money(netDu), vr, y - 10, { size: 12, f: bold, right: true });
       y -= 26;
       if (fc.escompte) {
         txt(fit(`Si payé avant le ${D(fc.limite)} (-${fmtNum(fc.escomptePct, 1)} %)`, 8.5, 160), tx, y - 4, { size: 8.5, color: GREY });
-        txt(money(r2(netDu - fc.escompte)), W - ML - 6, y - 4, { size: 9.5, f: bold, right: true });
+        txt(money(r2(netDu - fc.escompte)), vr, y - 4, { size: 9.5, f: bold, right: true });
         y -= 17;
       }
     }
     if (kind === "facture" && paye > 0) {
       txt("Déjà réglé", tx, y - 6, { size: 9.5, color: GREY });
-      txt("- " + money(paye), W - ML - 6, y - 6, { size: 9.5, right: true });
+      txt("- " + money(paye), vr, y - 6, { size: 9.5, right: true });
       y -= 17;
       txt("Reste à payer", tx, y - 6, { size: 10.5, f: bold });
-      txt(money(fx?.reste ?? Number(data.ttc) - paye), W - ML - 6, y - 6, { size: 10.5, f: bold, right: true });
+      txt(money(fx?.reste ?? Number(data.ttc) - paye), vr, y - 6, { size: 10.5, f: bold, right: true });
       y -= 22;
     }
     y = Math.min(y, recapEnd) - 8;
@@ -437,7 +513,7 @@ const PilotPdf = (() => {
     const para = (label, text) => {
       const ls = wrap(text, font, 8, W - 2 * ML);
       need(ls.length * 10.5 + 22);
-      txt(label.toUpperCase(), ML, y - 8, { size: 7.5, f: bold, color: A });
+      txt(label.toUpperCase(), ML, y - 8, { size: 7.5, f: bold, color: LAB });
       y -= 16;
       for (const l of ls) { txt(l, ML, y - 2, { size: 8, color: INK }); y -= 10.5; }
       y -= 6;
@@ -447,7 +523,7 @@ const PilotPdf = (() => {
       if (!ms.length) return;
       const ls = ms.flatMap((m) => wrap(m.text, font, 7.5, W - 2 * ML));
       need(ls.length * 10 + 20);
-      txt("MENTIONS LÉGALES", ML, y - 8, { size: 7, f: bold, color: A });
+      txt("MENTIONS LÉGALES", ML, y - 8, { size: 7, f: bold, color: LAB });
       y -= 16;
       for (const m of ms) for (const l of wrap(m.text, font, 7.5, W - 2 * ML)) { txt(l, ML, y - 2, { size: 7.5, color: GREY }); y -= 10; }
       y -= 6;
@@ -493,7 +569,7 @@ const PilotPdf = (() => {
       [["Le client", "Date et signature, précédées de « Bon pour accord »"], ["L'entreprise", ent.nom || "Cachet et signature"]].forEach(([t, sub], i) => {
         const bx = ML + i * (bw + 20);
         page.drawRectangle({ x: bx, y: sy - 64, width: bw, height: 66, borderColor: LINE, borderWidth: 0.8 });
-        txt(t, bx + 10, sy - 16, { size: 9, f: bold, color: A });
+        txt(t, bx + 10, sy - 16, { size: 9, f: bold, color: LAB });
         txt(sub, bx + 10, sy - 29, { size: 7.5, color: GREY });
       });
       y = sy - 76;

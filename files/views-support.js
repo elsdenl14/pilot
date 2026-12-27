@@ -6,7 +6,7 @@ Object.assign(ic, { support: "M4 13v-1a8 8 0 0116 0v1 M4 13h3v5H5a1 1 0 01-1-1z 
 const SUP_CATS = ["Question d'utilisation", "Problème ou bug", "Demande d'amélioration", "Facturation et abonnement", "Autre"];
 const SUP_FAQ = [
   ["Comment créer un devis rapidement ?", "Devis > Nouveau devis. Ajoutez des lignes par type (fourniture, main d'œuvre, sous-traitance, matériel, divers), organisez-les en sections et suivez le rendu PDF en direct à droite."],
-  ["Comment importer le design de mes devis ?", "Paramètres > Documents PDF > Importer mon design. Pilot reprend la couleur et les bandeaux de votre fichier et adapte le contenu à chaque document."],
+  ["Comment importer le design de mes devis ?", "Paramètres > Documents PDF > Importer mon design. Pilot reprend les couleurs, la police, les tailles, la disposition et le style du tableau de votre fichier (PDF de préférence) et adapte le contenu à chaque document."],
   ["Comment chiffrer à partir d'un plan ?", "Chantiers > Plans. Dessinez un plan à l'échelle ou importez un PDF, mesurez, puis « Quantitatif » pour créer un devis brouillon."],
   ["Le PDF ne s'affiche pas", "L'aperçu est affiché dans la page. S'il reste vide, rechargez la page (Ctrl+F5) ou utilisez « Ouvrir dans un onglet »."],
   ["Où sont mes données ?", "Dans votre espace Pilot sécurisé : chaque compte ne voit que ses propres données."],

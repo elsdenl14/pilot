@@ -450,10 +450,10 @@ async function pdfContext(K) {
   const path = K === "devis" ? e.modele_devis_fichier : e.modele_facture_fichier;
   const ctx = { ent: e, regl };
   try {
-    // Design importé : seules la forme et les couleurs sont reprises (analyse), le contenu s'adapte à chaque document
+    // Design importé : couleurs, police, tailles, disposition et tableau sont repris (analyse), le contenu s'adapte à chaque document
     if (path) {
       let dz = regl[K]?.design;
-      if (!dz && typeof modeleAnalyse === "function") {
+      if ((!dz || dz.v !== 2) && typeof modeleAnalyse === "function") {
         _dzP[path] ||= getAsset(path).then(modeleAnalyse).then(async (r) => { await saveRegl((x) => { x[K] ||= {}; x[K].design = r; }); return r; });
         dz = await _dzP[path];
       }
